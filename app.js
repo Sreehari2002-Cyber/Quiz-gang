@@ -11,6 +11,9 @@ const shardCache = new Map();
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = () => localStorage.getItem("quizgang:me");
+const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="data/img/${f}" alt="" loading="eager">`).join("")}</div>` : "";
+// only quizzes played on the current question bank count
+const current = a => a.bank === meta.bank;
 
 // ---------- question bank ----------
 function rng(seed) {
@@ -19,36 +22,33 @@ function rng(seed) {
   let a = h >>> 0;
   return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-// Each quiz = 3 easy + 4 medium + 3 hard, each pool shuffled per player, so nobody ever sees a repeat.
-const MIX = [["easy", 3], ["medium", 4], ["hard", 3]];
-const permCache = {};
-function pool(player, name) {
-  const key = player + ":" + name;
-  if (permCache[key]) return permCache[key];
-  const r = rng(key + ":" + meta.seed);
-  const p = Uint32Array.from(meta[name]);
-  for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = p[i]; p[i] = p[j]; p[j] = t; }
-  return (permCache[key] = p);
+// Each player gets their own shuffled order of the bank. New questions are added as extra
+// "chunks" at the end, so earlier positions never change and nobody ever sees a repeat.
+const seqCache = {};
+function sequence(player) {
+  if (seqCache[player]) return seqCache[player];
+  const out = [];
+  meta.chunks.forEach((c, ci) => {
+    const r = rng(player + ":" + ci + ":" + meta.seed);
+    const p = c.slice();
+    for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    out.push(...p);
+  });
+  return (seqCache[player] = out);
 }
-function quizIds(player, quizNo) {
-  const ids = [];
-  for (const [name, k] of MIX) { const p = pool(player, name); for (let i = 0; i < k; i++) ids.push(p[(quizNo * k + i) % p.length]); }
-  const r = rng(player + ":order:" + quizNo);
-  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  return ids;
-}
-const quizzesLeft = done => Math.min(...MIX.map(([name, k]) => Math.floor(meta[name].length / k))) - done;
+const quizIds = (player, start) => sequence(player).slice(start, start + PER_QUIZ);
+const quizzesLeft = (player, seen) => Math.max(0, Math.floor((sequence(player).length - seen) / PER_QUIZ));
 async function shard(i) {
   if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json`).then(r => r.json()));
   return shardCache.get(i);
 }
 async function question(id) {
   const rows = await shard(Math.floor(id / meta.shard));
-  const [q, a, alts, k, c, d] = rows[id % meta.shard];
-  return { id, q, a, alts, k, c, d };
+  const [q, a, alts, k, c, d, img] = rows[id % meta.shard];
+  return { id, q, a, alts, k, c, d, img: img || [] };
 }
 async function quizQuestions(at) {
-  const ids = quizIds(at.player, Math.floor(at.start / PER_QUIZ));
+  const ids = quizIds(at.player, at.start);
   return Promise.all(ids.map(question));
 }
 async function loadNames() {
@@ -95,16 +95,18 @@ async function home() {
     document.getElementById("retry").onclick = home;
     return;
   }
+  const seen = attempts.filter(a => a.player === p).reduce((m, a) => Math.max(m, a.start + a.n), 0);
+  attempts = attempts.filter(current);
   const open = attempts.find(a => a.player === p && !a.done && a.cur >= 0 && Date.now() - a.ts < 6 * 3600e3);
   const rows = stats(attempts);
   const mine = attempts.filter(a => a.player === p && a.cur >= 0).sort((a, b) => b.ts - a.ts);
-  const seen = attempts.filter(a => a.player === p).reduce((m, a) => Math.max(m, a.start + a.n), 0);
+  const left = quizzesLeft(p, seen);
   $app.innerHTML = `
     <div class="card center">
       <h1>Ready, ${esc(p)}?</h1>
-      <p class="muted">${PER_QUIZ} questions · ${SECONDS} seconds each · type your answer.<br>Small spelling mistakes are fine, and a surname is enough for people.</p>
-      ${open ? `<button id="resume">Continue your unfinished quiz</button>` : `<button id="go">Start a quiz</button>`}
-      <p class="muted" style="font-size:13px;margin-top:12px">${meta.n.toLocaleString()} questions in the bank · ${Math.max(0, quizzesLeft(seen / PER_QUIZ)).toLocaleString()} fresh quizzes left for you</p>
+      <p class="muted">${PER_QUIZ} questions · ${SECONDS} seconds each · type your answer.<br>Small spelling mistakes are fine, and a surname is enough for people. Questions come from your Anki quiz decks.</p>
+      ${open ? `<button id="resume">Continue your unfinished quiz</button>` : left ? `<button id="go">Start a quiz</button>` : `<p class="no-t">You've played every question so far. More are on the way!</p>`}
+      <p class="muted" style="font-size:13px;margin-top:12px">${meta.n.toLocaleString()} questions in the bank · ${left.toLocaleString()} fresh quizzes left for you</p>
       ${store.shared ? "" : `<p class="no-t" style="font-size:13px">Test mode: scores are saved on this device only.</p>`}
     </div>
     <h2>🏆 Leaderboard</h2>
@@ -118,7 +120,7 @@ async function home() {
   const go = document.getElementById("go"), re = document.getElementById("resume");
   if (go) go.onclick = async () => {
     go.disabled = true;
-    try { play(await store.startQuiz(p, PER_QUIZ)); }
+    try { play(await store.startQuiz(p, PER_QUIZ, { bank: meta.bank })); }
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(open);
@@ -146,7 +148,7 @@ async function play(at) {
     $app.innerHTML = `
       <div class="row"><span class="muted grow">Question ${i + 1} of ${at.n}</span><span class="secs" id="secs">${SECONDS}</span></div>
       <div class="timer" id="tm"><div style="width:100%"></div></div>
-      <div class="q">${esc(q.q)}</div>
+      <div class="q">${esc(q.q)}</div>${pics(q)}
       <form id="f" autocomplete="off"><input type="text" id="ans" placeholder="Type your answer" autocapitalize="off" autocorrect="off" spellcheck="false">
       <div class="row" style="margin-top:12px"><span class="grow"><span class="tag">${q.c}</span></span><button class="secondary" type="button" id="skip">Skip</button><button type="submit">Submit</button></div></form>`;
     const $ans = document.getElementById("ans");
@@ -186,7 +188,7 @@ async function review(at, qs) {
       const g = at.given[k];
       return `<div class="card rev ${at.ok[k] ? "ok" : "no"}">
         <div class="muted" style="font-size:13px">${k + 1}. <span class="tag">${q.c}</span></div>
-        <div style="font-weight:600;margin-top:4px">${esc(q.q)}</div>
+        <div style="font-weight:600;margin-top:4px">${esc(q.q)}</div>${pics(q)}
         <div class="given">${at.ok[k] ? "✅" : "❌"} Your answer: <b>${g ? esc(g) : "<span class='muted'>(no answer)</span>"}</b></div>
         <div>Correct answer: <b class="ok-t">${esc(q.a)}</b></div></div>`;
     }).join("")}

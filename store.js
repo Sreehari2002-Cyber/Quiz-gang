@@ -7,13 +7,13 @@ function localStore() {
   const put = (k, v) => localStorage.setItem(K + k, JSON.stringify(v));
   return {
     shared: false,
-    async startQuiz(player, n) {
+    async startQuiz(player, n, extra = {}) {
       const p = get("p:" + player, { next: 0 });
       const start = p.next;
       p.next += n;
       put("p:" + player, p);
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      const at = { id, player, start, n, given: Array(n).fill(null), ok: Array(n).fill(false), score: 0, cur: -1, done: false, ts: Date.now() };
+      const at = { ...extra, id, player, start, n, given: Array(n).fill(null), ok: Array(n).fill(false), score: 0, cur: -1, done: false, ts: Date.now() };
       const all = get("attempts", []);
       all.push(at); put("attempts", all);
       return at;
@@ -35,14 +35,14 @@ async function fireStore() {
   const db = fs.getFirestore(app.initializeApp(cfg.firebase));
   return {
     shared: true,
-    async startQuiz(player, n) {
+    async startQuiz(player, n, extra = {}) {
       const pref = fs.doc(db, "players", player);
       const aref = fs.doc(fs.collection(db, "attempts"));
       return fs.runTransaction(db, async tx => {
         const snap = await tx.get(pref);
         const start = snap.exists() ? (snap.data().next || 0) : 0;
         tx.set(pref, { next: start + n }, { merge: true });
-        const at = { player, start, n, given: Array(n).fill(null), ok: Array(n).fill(false), score: 0, cur: -1, done: false, ts: Date.now() };
+        const at = { ...extra, player, start, n, given: Array(n).fill(null), ok: Array(n).fill(false), score: 0, cur: -1, done: false, ts: Date.now() };
         tx.set(aref, at);
         return { id: aref.id, ...at };
       });

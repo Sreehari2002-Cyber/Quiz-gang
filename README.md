@@ -5,5 +5,7 @@ no repeats per player, review after each quiz, and a shared leaderboard ranked b
 
 - `index.html`, `app.js`, `grade.js`, `store.js`, `style.css` — the static site (GitHub Pages).
 - `config.js` — Firebase web config (public by design; protection comes from `firestore.rules`).
-- `data/` — 52,519 questions in shards of 500, plus `names.json` (look-alike answer guard).
-- `tools/` — scripts that build the bank from Wikidata (`gen/`) and the hand-written questions (`hand/`).
+- `data/` — history & geography questions taken from our Anki quiz decks and rewritten short, in shards of 500;
+  `img/` holds the question pictures (WebP, max 800 px); `names.json` is the look-alike answer guard.
+  New questions are added as extra chunks in `meta.json`, so nobody's order changes and nothing repeats.
+- `tools/build_bank.py` — builds `data/` from the rewritten question files.

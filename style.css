@@ -43,3 +43,7 @@ tr.me td { color: var(--accent); font-weight: 600; }
 .ok-t { color: var(--good); } .no-t { color: var(--bad); }
 .big { font-size: 40px; font-weight: 800; }
 a { color: var(--accent); }
+.pics { display: grid; gap: 8px; margin: -6px 0 16px; }
+.pics img { width: 100%; max-height: 45vh; object-fit: contain; border-radius: 10px; background: #0b1222; border: 1px solid var(--line); }
+.rev .pics { margin: 8px 0 4px; }
+.rev .pics img { max-height: 260px; }
