@@ -57,6 +57,9 @@ async function loadNames() {
 }
 
 // ---------- screens ----------
+function alertBox(msg) {
+  const d = document.createElement("div"); d.className = "card no-t"; d.textContent = msg; $app.prepend(d);
+}
 function header() {
   const p = me();
   $who.innerHTML = p ? `Playing as <b>${esc(p)}</b> <button class="small secondary" id="sw">Switch</button>` : "";
@@ -85,7 +88,13 @@ async function home() {
   const p = me();
   if (!p) return pick();
   $app.innerHTML = `<p class="muted center">Loading…</p>`;
-  const attempts = await store.attempts();
+  let attempts;
+  try { attempts = await store.attempts(); }
+  catch (e) {
+    $app.innerHTML = `<div class="card"><p class="no-t">Can't reach the scoreboard (${esc(e.code || e.message)}).</p><p class="muted">If this says permission-denied, the Firebase security rules haven't been published yet.</p><button id="retry">Try again</button></div>`;
+    document.getElementById("retry").onclick = home;
+    return;
+  }
   const open = attempts.find(a => a.player === p && !a.done && a.cur >= 0 && Date.now() - a.ts < 6 * 3600e3);
   const rows = stats(attempts);
   const mine = attempts.filter(a => a.player === p && a.cur >= 0).sort((a, b) => b.ts - a.ts);
@@ -107,7 +116,11 @@ async function home() {
     ${mine.length ? mine.slice(0, 30).map(a => `<div class="card row"><div class="grow">${new Date(a.ts).toLocaleString()}<br><span class="muted">${a.score}/${a.n}${a.done ? "" : " (not finished)"}</span></div><button class="small secondary" data-r="${a.id}">Review</button></div>`).join("") : `<p class="muted">None yet.</p>`}
   `;
   const go = document.getElementById("go"), re = document.getElementById("resume");
-  if (go) go.onclick = async () => { go.disabled = true; const at = await store.startQuiz(p, PER_QUIZ); play(at); };
+  if (go) go.onclick = async () => {
+    go.disabled = true;
+    try { play(await store.startQuiz(p, PER_QUIZ)); }
+    catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
+  };
   if (re) re.onclick = () => play(open);
   $app.querySelectorAll("[data-r]").forEach(b => b.onclick = async () => review(await store.attempt(b.dataset.r)));
 }
