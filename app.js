@@ -39,7 +39,7 @@ function sequence(player) {
 const quizIds = (player, start) => sequence(player).slice(start, start + PER_QUIZ);
 const quizzesLeft = (player, seen) => Math.max(0, Math.floor((sequence(player).length - seen) / PER_QUIZ));
 async function shard(i) {
-  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json`).then(r => r.json()));
+  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}`).then(r => r.json()));
   return shardCache.get(i);
 }
 async function question(id) {
@@ -52,7 +52,7 @@ async function quizQuestions(at) {
   return Promise.all(ids.map(question));
 }
 async function loadNames() {
-  if (!names) names = fetch("data/names.json").then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
+  if (!names) names = fetch(`data/names.json?v=${meta.n}`).then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
   return names;
 }
 
@@ -199,7 +199,7 @@ async function review(at, qs) {
 
 (async function main() {
   try {
-    [store, meta] = await Promise.all([openStore(), fetch("data/meta.json").then(r => r.json())]);
+    [store, meta] = await Promise.all([openStore(), fetch("data/meta.json", { cache: "no-cache" }).then(r => r.json())]);
   } catch (e) {
     $app.innerHTML = `<div class="card no-t">Could not load the quiz: ${esc(e.message)}</div>`;
     return;
