@@ -14,6 +14,11 @@ chunks_f = f"{A}/chunks.json"
 chunks = json.load(open(chunks_f)) if os.path.exists(chunks_f) else []
 have = {i for c in chunks for i in c}
 new = [i for i in sorted(rows) if i not in have]
+# a dropped question keeps its slot (so everyone's order stays the same) and gets a fresh question
+for c in chunks:
+    for k, i in enumerate(c):
+        if i not in rows and new:
+            print("slot", i, "->", new[0]); c[k] = new.pop(0)
 if new and ("--new-chunk" in sys.argv or not chunks):
     chunks.append(new)
 json.dump(chunks, open(chunks_f, "w"))
@@ -68,7 +73,7 @@ for f in os.listdir(f"{SITE}/data/img"):
 ids, pos = [], 0
 cids = []
 for c in chunks:
-    cids.append([k for k in range(pos, pos + len(c)) if out[k] is not None and (k not in [order.index(d) for d in dropped])]); pos += len(c)
+    cids.append([k for k in range(pos, pos + len(c)) if out[k] is not None]); pos += len(c)
 meta = {"n": sum(len(c) for c in cids), "shard": SH, "seed": "anki", "bank": 2, "chunks": cids}
 json.dump(meta, open(f"{SITE}/data/meta.json", "w"), separators=(",", ":"))
 from collections import Counter
