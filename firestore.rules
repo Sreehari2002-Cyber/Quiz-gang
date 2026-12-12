@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isPlayer(p) {
+      return p in ['Vahid', 'Jameer', 'Akhil', 'Ameen', 'Nadeem', 'Sreehari'];
+    }
+    match /players/{player} {
+      allow read: if true;
+      allow write: if isPlayer(player)
+        && request.resource.data.keys().hasOnly(['next'])
+        && request.resource.data.next is int
+        && (resource == null || request.resource.data.next > resource.data.next);
+    }
+    match /attempts/{id} {
+      allow read: if true;
+      allow create: if isPlayer(request.resource.data.player) && request.resource.data.done == false;
+      allow update: if resource.data.done == false
+        && request.resource.data.player == resource.data.player
+        && request.resource.data.start == resource.data.start;
+      allow delete: if false;
+    }
+  }
+}
