@@ -8,6 +8,11 @@ service cloud.firestore {
     function signedInAs(p) {
       return request.auth != null && request.auth.token.email == p.lower() + '@quizgang.example.com';
     }
+    // any of the six signed-in players
+    function anyPlayer() {
+      return request.auth != null && request.auth.token.email in ['vahid@quizgang.example.com', 'jameer@quizgang.example.com',
+        'akhil@quizgang.example.com', 'ameen@quizgang.example.com', 'nadeem@quizgang.example.com', 'sreehari@quizgang.example.com'];
+    }
     match /players/{player} {
       allow read: if true;
       allow write: if false;
@@ -19,6 +24,16 @@ service cloud.firestore {
       allow update: if resource.data.done == false && signedInAs(resource.data.player)
         && request.resource.data.player == resource.data.player
         && request.resource.data.start == resource.data.start;
+      allow delete: if false;
+    }
+    // an appeal is opened by the player who answered; anyone else in the crew decides it
+    match /appeals/{id} {
+      allow read: if true;
+      allow create: if isPlayer(request.resource.data.player) && signedInAs(request.resource.data.player)
+        && request.resource.data.status == 'open';
+      allow update: if resource.data.status == 'open' && anyPlayer() && !signedInAs(resource.data.player)
+        && request.resource.data.status in ['accepted', 'rejected'] && signedInAs(request.resource.data.by)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'decided']);
       allow delete: if false;
     }
   }

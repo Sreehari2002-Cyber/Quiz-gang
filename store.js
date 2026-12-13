@@ -44,6 +44,16 @@ function localStore() {
     },
     async attempts() { return get("attempts", []); },
     async attempt(id) { return get("attempts", []).find(a => a.id === id) || null; },
+    async appeals() { return get("appeals", []); },
+    async appeal(ap) {
+      const all = get("appeals", []), id = `${ap.attempt}-${ap.k}`;
+      if (!all.find(x => x.id === id)) all.push({ ...ap, id, status: "open", ts: Date.now() });
+      put("appeals", all);
+    },
+    async rule(id, status, by) {
+      const all = get("appeals", []), ap = all.find(x => x.id === id);
+      Object.assign(ap, { status, by, decided: Date.now() }); put("appeals", all);
+    },
   };
 }
 
@@ -120,6 +130,17 @@ async function fireStore() {
     async attempt(id) {
       const s = await fs.getDoc(fs.doc(db, "attempts", id));
       return s.exists() ? { id: s.id, ...s.data() } : null;
+    },
+    // appeals: "my answer should count". Anyone else in the crew can accept or reject one.
+    async appeals() {
+      const qs = await fs.getDocs(fs.collection(db, "appeals"));
+      return qs.docs.map(d => ({ id: d.id, ...d.data() }));
+    },
+    async appeal(ap) {
+      await fs.setDoc(fs.doc(db, "appeals", `${ap.attempt}-${ap.k}`), { ...ap, status: "open", ts: Date.now() });
+    },
+    async rule(id, status, by) {
+      await fs.updateDoc(fs.doc(db, "appeals", id), { status, by, decided: Date.now() });
     },
   };
 }

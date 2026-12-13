@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213e";
-import { check } from "./grade.js?v=20261213e";
+import { openStore } from "./store.js?v=20261213f";
+import { check } from "./grade.js?v=20261213f";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -179,15 +179,35 @@ function pinScreen(p) {
   };
 }
 
+// accepted appeals turn a wrong answer right, with the points its time would have earned
+function withAppeals(at, appeals) {
+  const won = appeals.filter(x => x.attempt === at.id && x.status === "accepted" && !at.ok[x.k]);
+  if (!won.length || !at.pts) return at;
+  const ok = [...at.ok], pts = [...at.pts];
+  for (const x of won) { ok[x.k] = true; pts[x.k] = pointsFor(at.secs && at.secs[x.k] != null ? at.secs[x.k] : SECONDS); }
+  return { ...at, ok, pts, score: pts.reduce((s, v) => s + v, 0) };
+}
+// One table for every quiz (daily sets and Paisa Venda): total points, plus "U" for each question
+// that only one player got right (needs at least two players on that quiz).
 function stats(attempts) {
-  const by = Object.fromEntries(PLAYERS.map(p => [p, { p, n: 0, sum: 0, best: 0 }]));
+  const by = Object.fromEntries(PLAYERS.map(p => [p, { p, n: 0, sum: 0, u: 0 }]));
+  const groups = new Map();
   for (const a of attempts) {
     if (!by[a.player] || a.cur < 0) continue;
     const s = by[a.player];
-    s.n++; s.sum += total(a); s.best = Math.max(s.best, total(a));
+    s.n++; s.sum += total(a);
+    const key = special(a) ? "pv-" + a.week : "d-" + a.day;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(a);
   }
-  return Object.values(by).map(s => ({ ...s, avg: s.n ? s.sum / s.n : 0 }))
-    .sort((x, y) => (y.n > 0) - (x.n > 0) || y.avg - x.avg || y.n - x.n);
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    for (let k = 0; k < list[0].n; k++) {
+      const right = list.filter(a => a.ok[k]);
+      if (right.length === 1) by[right[0].player].u++;
+    }
+  }
+  return Object.values(by).sort((x, y) => (y.n > 0) - (x.n > 0) || y.sum - x.sum || y.u - x.u);
 }
 
 async function home() {
@@ -195,8 +215,12 @@ async function home() {
   const p = me();
   if (!p) return pick();
   loading();
-  let attempts, all, weeks;
-  try { [all, weeks] = await Promise.all([store.attempts(), loadSpecials()]); attempts = all.filter(daily); }
+  let attempts, all, weeks, appeals;
+  try {
+    [all, weeks, appeals] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => [])]);
+    all = all.map(a => withAppeals(a, appeals));
+    attempts = all.filter(daily);
+  }
   catch (e) {
     $app.innerHTML = `<div class="notice">Can't reach the scoreboard (${esc(e.code || e.message)}). Check your connection.</div><div class="actions"><button class="btn" id="retry">Try again</button></div>`;
     document.getElementById("retry").onclick = home;
@@ -208,8 +232,7 @@ async function home() {
   const todays = byDay.get(d) || [];
   const mineToday = todays.find(a => a.player === p);
   const haveSet = dayIds(d).length === PER_QUIZ;
-  // today's unfinished quizzes are still being played, so they don't count yet
-  const rows = stats(attempts.filter(a => a.done || a.day < d));
+  const rows = [];   // filled below, once the Paisa Venda weeks are known
   const played = list => list.filter(a => a.cur >= 0).sort((x, y) => total(y) - total(x));
   const done = mineToday && mineToday.done;
 
@@ -226,7 +249,9 @@ async function home() {
   const spOf = w => spAtt.filter(a => a.week === w.week);
   const live = weeks.filter(w => spState(w) !== "closed").sort((x, y) => x.day - y.day)[0];
   const closed = weeks.filter(w => spState(w) === "closed").sort((x, y) => y.day - x.day);
-  const spRows = stats(spAtt.filter(a => a.done || weeks.some(w => w.week === a.week && spState(w) === "closed")));
+  // unfinished quizzes still being played don't count yet
+  rows.push(...stats([...attempts.filter(a => a.done || a.day < d),
+    ...spAtt.filter(a => a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))]));
   let spHero = "";
   if (live) {
     const mine = spOf(live).find(a => a.player === p), st = spState(live);
@@ -242,14 +267,9 @@ async function home() {
       ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}
     </section>`;
   }
-  const spTable = weeks.length ? `
+  const spTable = closed.length ? `
     <section class="special-table">
-      <h2>${SPECIAL} table</h2>
-      <table class="ledger">
-        <thead><tr><th></th><th>Player</th><th class="num">Weeks</th><th class="num">Average</th><th class="num">Best</th></tr></thead>
-        <tbody>${spRows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num avg">${r.n ? r.avg.toFixed(1) : "–"}</td><td class="num">${r.n ? r.best : "–"}</td></tr>`).join("")}</tbody>
-      </table>
-      <p class="fine">Sunday specials only, ranked by average points. Separate from the daily standings.</p>
+      ${closed.length ? `<h2>Past ${SPECIAL}</h2>` : ""}
       ${closed.length ? `<ul class="voyages">${closed.map(w => {
         const list = spOf(w), mine = list.find(a => a.player === p);
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
@@ -273,6 +293,7 @@ async function home() {
       <p class="fine">Next set in <b>${untilNext()}</b>, at 9:00 AM.${store.shared ? "" : ` <span class="err">Test mode: scores stay on this device.</span>`}</p>
     </section>
 
+    ${judgeList(appeals, p)}
     <section>
       <h2>Today's log</h2>
       ${played(todays).length ? `<ol class="log">${played(todays).map(a => `<li class="${a.player === p ? "me" : ""}"><span>${esc(a.player)}</span><span class="num">${a.done ? total(a) : `<span class="muted">sailing…</span>`}</span></li>`).join("")}</ol>`
@@ -282,10 +303,10 @@ async function home() {
     <section>
       <h2>Standings</h2>
       <table class="ledger">
-        <thead><tr><th></th><th>Player</th><th class="num">Days</th><th class="num">Average</th><th class="num">Best</th></tr></thead>
-        <tbody>${rows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num avg">${r.n ? r.avg.toFixed(1) : "–"}</td><td class="num">${r.n ? r.best : "–"}</td></tr>`).join("")}</tbody>
+        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Questions only this player got right">U</th><th class="num">Points</th></tr></thead>
+        <tbody>${rows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n ? (r.u ? `${r.u}U` : "–") : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
       </table>
-      <p class="fine">Ranked by average points per day, out of ${PER_QUIZ * MAX_PTS}. Missed days don't count against you.</p>
+      <p class="fine">Total points from every quiz, daily sets and ${SPECIAL} together. <b>U</b> counts questions that only you got right. Accepted appeals count.</p>
     </section>
     ${spTable}
 
@@ -307,6 +328,11 @@ async function home() {
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
+  $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
+    b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = true);
+    try { await store.rule(b.dataset.id, b.dataset.rule, p); home(); }
+    catch (e) { alertBox(`Couldn't save that (${e.code || e.message}).`); b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = false); }
+  });
   if (live) {
     const mine = spOf(live).find(a => a.player === p);
     const sg = document.getElementById("sp-go"), sr = document.getElementById("sp-resume"), sm = document.getElementById("sp-mine");
@@ -404,11 +430,38 @@ const backBtns = () => {
   document.querySelectorAll(".back").forEach(b => b.onclick = home);
 };
 
+// open appeals from the rest of the crew, for this player to decide
+function judgeList(appeals, p) {
+  const open = appeals.filter(x => x.status === "open" && x.player !== p).sort((x, y) => x.ts - y.ts);
+  if (!open.length) return "";
+  return `<section class="appeals">
+      <h2>Appeals to judge</h2>
+      <ul>${open.map(x => `<li class="judge">
+        <div class="j-who"><b>${esc(x.player)}</b> says their answer should count${x.label ? ` <span class="muted">· ${esc(x.label)}</span>` : ""}</div>
+        <div class="rev-q">${qtext(x.q)}</div>
+        <div class="given"><span class="miss-t">Said</span><span class="you"><b>${esc(x.given)}</b></span></div>
+        <div class="ans">Answer <b>${esc(x.a)}</b></div>
+        <div class="actions"><button class="btn ghost" data-rule="rejected" data-id="${esc(x.id)}">Reject</button><button class="btn" data-rule="accepted" data-id="${esc(x.id)}">Accept</button></div>
+      </li>`).join("")}</ul>
+      <p class="fine">Anyone except the player who appealed can decide. The first decision stands.</p>
+    </section>`;
+}
+
 async function review(at, qs, list) {
   header();
   if (!at) return home();
   loading();
-  qs = qs || await quizQuestions(at);
+  let appeals = [];
+  [qs, appeals] = await Promise.all([qs || quizQuestions(at), store.appeals().catch(() => [])]);
+  at = withAppeals(at, appeals);
+  const mineAp = k => appeals.find(x => x.attempt === at.id && x.k === k);
+  const canAppeal = at.done && at.player === me() && at.pts;
+  const apLine = (k, g) => {
+    if (!canAppeal || !g) return "";
+    const x = mineAp(k);
+    if (!x) return at.ok[k] ? "" : `<div class="appeal"><button class="btn ghost small" data-appeal="${k}">Appeal: my answer is right</button></div>`;
+    return `<div class="appeal ap-${x.status}">${x.status === "open" ? "Appeal sent, waiting for the crew" : x.status === "accepted" ? `Appeal accepted by ${esc(x.by)}` : `Appeal rejected by ${esc(x.by)}`}</div>`;
+  };
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">${atLabel(at)} · ${esc(at.player)}</div>
@@ -422,10 +475,21 @@ async function review(at, qs, list) {
         ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${at.secs[k]} s` : ""}</span>`
         : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${at.secs[k]} s` : ""}</span>`;
       return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(g)}</b>` : ""}</span></div>
-        <div class="ans">Answer <b>${esc(q.a)}</b></div>`, at.ok[k] ? "ok" : "no");
+        <div class="ans">Answer <b>${esc(q.a)}</b></div>${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
     }).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
+  $app.querySelectorAll("[data-appeal]").forEach(b => b.onclick = async () => {
+    const k = +b.dataset.appeal, q = qs[k];
+    b.disabled = true;
+    try {
+      await store.appeal({ attempt: at.id, k, player: at.player, given: at.given[k], q: q.q, a: q.a, label: atLabel(at) });
+      b.parentElement.className = "appeal ap-open"; b.parentElement.textContent = "Appeal sent, waiting for the crew";
+    } catch (e) {
+      b.disabled = false;
+      alertBox(e.code === "permission-denied" ? "Appeals aren't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't send the appeal (${e.code || e.message}).`);
+    }
+  });
 }
 
 // answers for a finished day that this player didn't play

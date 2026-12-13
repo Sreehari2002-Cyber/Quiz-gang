@@ -195,6 +195,14 @@ h2 {
 .ask { display: block; margin-top: 14px; padding-left: 12px; border-left: 3px solid var(--brass, #b08d57); font: 600 16px/1.45 var(--sans, sans-serif); letter-spacing: 0; }
 .q.long { font-size: 21px; line-height: 1.42; }
 .q.xlong { font-size: 18px; line-height: 1.5; }
+.appeal { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
+.appeal.ap-open { color: var(--brass); } .appeal.ap-accepted { color: var(--sea); font-weight: 600; } .appeal.ap-rejected { color: var(--ink-3); }
+.btn.small { padding: 7px 12px; font-size: 13px; }
+.appeals ul { list-style: none; margin: 0; padding: 0; }
+.judge { padding: 16px 0 18px; border-bottom: 1px solid var(--rule); }
+.judge .actions { margin-top: 12px; }
+.j-who { font-size: 14px; color: var(--ink-2); }
+.ledger .u { color: var(--brass); font-weight: 600; }
 .rev .pics { margin: 0 0 12px; } .rev .pics img { max-height: 240px; }
 .given { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; margin-bottom: 4px; }
 .hit-t { color: var(--sea); font-weight: 600; } .miss-t { color: var(--rust); font-weight: 600; }
