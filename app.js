@@ -70,13 +70,45 @@ function alertBox(msg) {
 function header() {
   const p = me();
   $who.innerHTML = p ? `Playing as <b>${esc(p)}</b> <button class="small secondary" id="sw">Switch</button>` : "";
-  if (p) document.getElementById("sw").onclick = () => { localStorage.removeItem("quizgang:me"); pick(); };
+  if (p) document.getElementById("sw").onclick = async () => { localStorage.removeItem("quizgang:me"); await store.auth.signOut(); pick(); };
 }
 
 function pick() {
   header();
-  $app.innerHTML = `<h1>Who are you?</h1><div class="players">${PLAYERS.map(p => `<button data-p="${p}">${p}</button>`).join("")}</div>`;
-  $app.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { localStorage.setItem("quizgang:me", b.dataset.p); home(); });
+  $app.innerHTML = `<h1>Who are you?</h1><div class="players">${PLAYERS.map(p => `<button data-p="${p}">${p}</button>`).join("")}</div>
+    ${store.shared ? `<p class="muted center" style="font-size:14px;margin-top:16px">Each name is protected by a 4-digit PIN. The first time you pick your name, the PIN you type becomes yours.</p>` : ""}`;
+  $app.querySelectorAll("[data-p]").forEach(b => b.onclick = () => store.shared ? pinScreen(b.dataset.p) : choose(b.dataset.p));
+}
+const choose = p => { localStorage.setItem("quizgang:me", p); home(); };
+
+function pinScreen(p) {
+  $app.innerHTML = `<div class="card center"><h1>${esc(p)}</h1>
+    <p class="muted">Enter your 4-digit PIN.<br>First time here? The PIN you type now becomes your PIN, so remember it.</p>
+    <form id="f" autocomplete="off"><input type="password" id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" style="text-align:center;letter-spacing:12px;font-size:28px;max-width:200px">
+    <div class="row" style="justify-content:center;margin-top:14px"><button type="button" class="secondary" id="back">Back</button><button type="submit" id="ok">Continue</button></div>
+    <p id="msg" class="no-t" style="min-height:1.4em;margin:12px 0 0"></p></form></div>`;
+  const $pin = document.getElementById("pin"), $msg = document.getElementById("msg"), $ok = document.getElementById("ok");
+  $pin.focus();
+  $pin.oninput = () => { $pin.value = $pin.value.replace(/\D/g, "").slice(0, 4); };
+  document.getElementById("back").onclick = pick;
+  document.getElementById("f").onsubmit = async e => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test($pin.value)) { $msg.textContent = "The PIN must be exactly 4 digits."; return; }
+    $ok.disabled = true; $msg.textContent = "";
+    try {
+      const r = await store.auth.signIn(p, $pin.value);
+      if (r === "wrong") { $msg.textContent = `That's not the PIN for ${p}.`; $pin.value = ""; $pin.focus(); $ok.disabled = false; return; }
+      if (r === "created") {
+        $app.innerHTML = `<div class="card center"><h1>PIN saved</h1><p>${esc(p)} is now yours. Use the same PIN next time you sign in on a new phone or browser.</p><button id="go2">Continue</button></div>`;
+        document.getElementById("go2").onclick = () => choose(p);
+        return;
+      }
+      choose(p);
+    } catch (err) {
+      $ok.disabled = false;
+      $msg.textContent = err.code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes and try again." : `Couldn't sign in (${err.code || err.message}).`;
+    }
+  };
 }
 
 function stats(attempts) {
@@ -251,6 +283,12 @@ async function reviewDay(d, list) {
   } catch (e) {
     $app.innerHTML = `<div class="card no-t">Could not load the quiz: ${esc(e.message)}</div>`;
     return;
+  }
+  // with Firebase, the signed-in account decides who you are (a saved name alone isn't enough)
+  if (store.shared) {
+    const who = await store.auth.ready();
+    const p = who && PLAYERS.find(x => x.toLowerCase() === who);
+    if (p) localStorage.setItem("quizgang:me", p); else localStorage.removeItem("quizgang:me");
   }
   me() ? home() : pick();
 })();

@@ -7,6 +7,7 @@ function localStore() {
   const put = (k, v) => localStorage.setItem(K + k, JSON.stringify(v));
   return {
     shared: false,
+    auth: { async ready() { return null; }, async signIn() { return "ok"; }, async signOut() {} },
     async startQuiz(player, n, extra = {}) {
       const p = get("p:" + player, { next: 0 });
       const start = p.next;
@@ -41,9 +42,37 @@ async function fireStore() {
   const V = "11.0.2";
   const app = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
   const fs = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
-  const db = fs.getFirestore(app.initializeApp(cfg.firebase));
+  const fa = app.initializeApp(cfg.firebase);
+  const db = fs.getFirestore(fa);
+  const au = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
+  const auth = au.getAuth(fa);
+  // Each name is a Firebase account: <name>@quizgang.example.com, password built from a 4-digit PIN
+  // (Firebase needs at least 6 characters). The first person to pick a name sets its PIN.
+  const email = name => `${name.toLowerCase()}@quizgang.example.com`;
+  const pass = pin => `qg-${pin}-pin`;
+  const nameOf = u => u && u.email ? u.email.split("@")[0] : null;
+  const OFF = ["auth/operation-not-allowed", "auth/configuration-not-found", "auth/admin-restricted-operation"];
   return {
     shared: true,
+    auth: {
+      // resolves with the signed-in player's name (lower case) or null
+      ready: () => new Promise(res => { const un = au.onAuthStateChanged(auth, u => { un(); res(nameOf(u)); }); }),
+      // returns "ok", "created", "wrong" or "off" (passwords not switched on in Firebase yet)
+      async signIn(name, pin) {
+        try { await au.signInWithEmailAndPassword(auth, email(name), pass(pin)); return "ok"; }
+        catch (e) {
+          if (OFF.includes(e.code)) return "off";
+          if (!["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password", "auth/invalid-login-credentials"].includes(e.code)) throw e;
+        }
+        try { await au.createUserWithEmailAndPassword(auth, email(name), pass(pin)); return "created"; }
+        catch (e) {
+          if (e.code === "auth/email-already-in-use") return "wrong";
+          if (OFF.includes(e.code)) return "off";
+          throw e;
+        }
+      },
+      signOut: () => au.signOut(auth),
+    },
     async startQuiz(player, n, extra = {}) {
       const pref = fs.doc(db, "players", player);
       const aref = fs.doc(fs.collection(db, "attempts"));
