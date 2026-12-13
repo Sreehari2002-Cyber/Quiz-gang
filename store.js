@@ -113,7 +113,7 @@ async function fireStore() {
       await fs.setDoc(ref, at);
       return { id: ref.id, ...at };
     },
-    // Paisa Venda: one try per player per week, same fixed-id trick
+    // Paisa Vasooli: one try per player per week, same fixed-id trick
     async startSpecial(player, week, day, n) {
       const ref = fs.doc(db, "attempts", `pv-${week}-${player}`);
       const snap = await fs.getDoc(ref);

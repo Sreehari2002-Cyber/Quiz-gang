@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213g";
-import { check } from "./grade.js?v=20261213g";
+import { openStore } from "./store.js?v=20261213h";
+import { check } from "./grade.js?v=20261213h";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -56,10 +56,10 @@ const dayDate = d => new Date(DAY0 + d * DAY_MS + 3 * 3600e3).toLocaleDateString
 const RESET_DAYS = [0];
 const setOf = d => d + RESET_DAYS.filter(r => r <= d).length;
 const dayIds = d => sequence().slice(setOf(d) * PER_QUIZ, setOf(d) * PER_QUIZ + PER_QUIZ);
-// ---------- Paisa Venda: the Sunday special ----------
+// ---------- Paisa Vasooli: the Sunday special ----------
 // Questions are written by the gang and stored in data/special/<sunday date>.json (same row format as the bank).
 // It opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM India time. Day 0 (13 Dec 2026) is a Sunday.
-const SPECIAL = "Paisa Venda";
+const SPECIAL = "Paisa Vasooli";
 const SP_OPEN = d => DAY0 + d * DAY_MS;                    // Sunday 9:00 AM IST
 const SP_CLOSE = d => SP_OPEN(d) + 37 * 3600e3;            // Monday 10:00 PM IST
 const sundayKey = d => new Date(DAY0 + d * DAY_MS).toISOString().slice(0, 10);
@@ -187,7 +187,7 @@ function withAppeals(at, appeals) {
   for (const x of won) { ok[x.k] = true; pts[x.k] = pointsFor(at.secs && at.secs[x.k] != null ? at.secs[x.k] : SECONDS); }
   return { ...at, ok, pts, score: pts.reduce((s, v) => s + v, 0) };
 }
-// One table for every quiz (daily sets and Paisa Venda): total points, plus "U" for each question
+// One table for every quiz (daily sets and Paisa Vasooli): total points, plus "U" for each question
 // that only one player got right (needs at least two players on that quiz).
 function stats(attempts) {
   const by = Object.fromEntries(PLAYERS.map(p => [p, { p, n: 0, sum: 0, u: 0 }]));
@@ -232,7 +232,7 @@ async function home() {
   const todays = byDay.get(d) || [];
   const mineToday = todays.find(a => a.player === p);
   const haveSet = dayIds(d).length === PER_QUIZ;
-  const rows = [];   // filled below, once the Paisa Venda weeks are known
+  const rows = [];   // filled below, once the Paisa Vasooli weeks are known
   const played = list => list.filter(a => a.cur >= 0).sort((x, y) => total(y) - total(x));
   const done = mineToday && mineToday.done;
 
@@ -244,7 +244,7 @@ async function home() {
   else hero = `<h1>Ten questions.<br>One attempt.</h1>
       <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>`;
 
-  // Paisa Venda: the current (or next) special, its table and the finished ones
+  // Paisa Vasooli: the current (or next) special, its table and the finished ones
   const spAtt = all.filter(special);
   const spOf = w => spAtt.filter(a => a.week === w.week);
   const live = weeks.filter(w => spState(w) !== "closed").sort((x, y) => x.day - y.day)[0];

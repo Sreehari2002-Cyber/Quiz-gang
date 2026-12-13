@@ -61,7 +61,7 @@ section { margin: 0 0 40px; }
 .center { text-align: center; }
 .kicker { font: 600 12px/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--brass); margin-bottom: 14px; }
 .kicker .of { color: var(--ink-3); }
-/* Paisa Venda, the Sunday special: a brass double frame with a tab */
+/* Paisa Vasooli, the Sunday special: a brass double frame with a tab */
 .hero.special { position: relative; border: 1px solid var(--brass); outline: 1px solid var(--brass); outline-offset: 4px; padding: 28px 24px 22px; margin: 36px 4px 8px; background: var(--card); }
 .hero.special::after {
   content: "SUNDAY SPECIAL"; position: absolute; top: -11px; right: 18px; padding: 3px 10px;
