@@ -28,6 +28,15 @@ function localStore() {
       all.push(at); put("attempts", all);
       return at;
     },
+    async startSpecial(player, week, day, n) {
+      const id = `pv-${week}-${player}`;
+      const all = get("attempts", []);
+      const old = all.find(a => a.id === id);
+      if (old) return old;
+      const at = { id, mode: "special", week, day, player, start: 0, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
+      all.push(at); put("attempts", all);
+      return at;
+    },
     async update(id, patch) {
       const all = get("attempts", []);
       const at = all.find(a => a.id === id);
@@ -91,6 +100,15 @@ async function fireStore() {
       const snap = await fs.getDoc(ref);
       if (snap.exists()) return { id: snap.id, ...snap.data() };
       const at = { ...extra, mode: "daily", day, player, start: extra.set * n, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
+      await fs.setDoc(ref, at);
+      return { id: ref.id, ...at };
+    },
+    // Paisa Venda: one try per player per week, same fixed-id trick
+    async startSpecial(player, week, day, n) {
+      const ref = fs.doc(db, "attempts", `pv-${week}-${player}`);
+      const snap = await fs.getDoc(ref);
+      if (snap.exists()) return { id: snap.id, ...snap.data() };
+      const at = { mode: "special", week, day, player, start: 0, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
       await fs.setDoc(ref, at);
       return { id: ref.id, ...at };
     },

@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213b";
-import { check } from "./grade.js?v=20261213b";
+import { openStore } from "./store.js?v=20261213d";
+import { check } from "./grade.js?v=20261213d";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -56,6 +56,29 @@ const dayDate = d => new Date(DAY0 + d * DAY_MS + 3 * 3600e3).toLocaleDateString
 const RESET_DAYS = [0];
 const setOf = d => d + RESET_DAYS.filter(r => r <= d).length;
 const dayIds = d => sequence().slice(setOf(d) * PER_QUIZ, setOf(d) * PER_QUIZ + PER_QUIZ);
+// ---------- Paisa Venda: the Sunday special ----------
+// Questions are written by the gang and stored in data/special/<sunday date>.json (same row format as the bank).
+// It opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM India time. Day 0 (13 Dec 2026) is a Sunday.
+const SPECIAL = "Paisa Venda";
+const SP_OPEN = d => DAY0 + d * DAY_MS;                    // Sunday 9:00 AM IST
+const SP_CLOSE = d => SP_OPEN(d) + 37 * 3600e3;            // Monday 10:00 PM IST
+const sundayKey = d => new Date(DAY0 + d * DAY_MS).toISOString().slice(0, 10);
+const fmtIST = ms => new Date(ms).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", hour: "numeric", minute: "2-digit" });
+let specials = null;   // [{ week, day, n, title }]
+async function loadSpecials() {
+  if (!specials) specials = fetch("data/special/index.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : { weeks: [] })
+    .then(j => (j.weeks || []).map(w => ({ ...w, day: Math.round((Date.parse(w.week + "T03:30:00Z") - DAY0) / DAY_MS) })))
+    .catch(() => []);
+  return specials;
+}
+const spState = w => Date.now() < SP_OPEN(w.day) ? "soon" : Date.now() < SP_CLOSE(w.day) ? "open" : "closed";
+const spCache = new Map();
+async function specialQuestions(week) {
+  if (!spCache.has(week)) spCache.set(week, fetch(`data/special/${week}.json`, { cache: "no-cache" }).then(r => r.json())
+    .then(rows => rows.map(([q, a, alts, k, c, d, img], id) => ({ id, q, a, alts, k, c, d, img: img || [] }))));
+  return spCache.get(week);
+}
+const special = a => a.mode === "special";
 const untilNext = () => {
   const ms = DAY0 + (today() + 1) * DAY_MS - Date.now();
   const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3);
@@ -71,14 +94,15 @@ async function question(id) {
   return { id, q, a, alts, k, c, d, img: img || [] };
 }
 const dayQuestions = d => Promise.all(dayIds(d).map(question));
-const quizQuestions = at => dayQuestions(at.day);
+const quizQuestions = at => special(at) ? specialQuestions(at.week) : dayQuestions(at.day);
+const atLabel = at => special(at) ? `${SPECIAL} · ${dayDate(at.day)}` : `Day ${at.day + 1} · ${dayDate(at.day)}`;
 async function loadNames() {
   if (!names) names = fetch(`data/names.json?v=${meta.n}o`).then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
   return names;
 }
 
 // ---------- screens ----------
-const cat = c => `<span class="tag">${c === "geography" ? "Geography" : "History"}</span>`;
+const cat = c => c ? `<span class="tag">${c === "geography" ? "Geography" : c === "history" ? "History" : esc(c)}</span>` : "";
 const mono = p => `<span class="mono">${esc(p[0])}</span>`;
 function alertBox(msg) {
   const d = document.createElement("div"); d.className = "notice"; d.textContent = msg; $app.prepend(d);
@@ -171,8 +195,8 @@ async function home() {
   const p = me();
   if (!p) return pick();
   loading();
-  let attempts;
-  try { attempts = (await store.attempts()).filter(daily); }
+  let attempts, all, weeks;
+  try { [all, weeks] = await Promise.all([store.attempts(), loadSpecials()]); attempts = all.filter(daily); }
   catch (e) {
     $app.innerHTML = `<div class="notice">Can't reach the scoreboard (${esc(e.code || e.message)}). Check your connection.</div><div class="actions"><button class="btn" id="retry">Try again</button></div>`;
     document.getElementById("retry").onclick = home;
@@ -197,9 +221,47 @@ async function home() {
   else hero = `<h1>Ten questions.<br>One attempt.</h1>
       <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>`;
 
+  // Paisa Venda: the current (or next) special, its table and the finished ones
+  const spAtt = all.filter(special);
+  const spOf = w => spAtt.filter(a => a.week === w.week);
+  const live = weeks.filter(w => spState(w) !== "closed").sort((x, y) => x.day - y.day)[0];
+  const closed = weeks.filter(w => spState(w) === "closed").sort((x, y) => y.day - x.day);
+  const spRows = stats(spAtt.filter(a => a.done || weeks.some(w => w.week === a.week && spState(w) === "closed")));
+  let spHero = "";
+  if (live) {
+    const mine = spOf(live).find(a => a.player === p), st = spState(live);
+    const btn = st === "soon" ? `<p class="fine">Opens ${fmtIST(SP_OPEN(live.day))}.</p>`
+      : mine && mine.done ? `<div class="score"><span class="score-n">${total(mine)}</span><span class="score-of">/ ${outOf(mine)} points</span></div>
+          <div class="actions"><button class="btn ghost" id="sp-mine">Review your answers</button></div>`
+      : `<div class="actions"><button class="btn" id="${mine ? "sp-resume" : "sp-go"}">${mine ? `Continue ${SPECIAL}` : `Begin ${SPECIAL}`}</button></div>`;
+    spHero = `<section class="hero special">
+      <div class="kicker">${dayDate(live.day)} to ${fmtIST(SP_CLOSE(live.day)).split(",")[0]}</div>
+      <h1 class="special-t">${SPECIAL}</h1>
+      <p class="lede">${live.title ? esc(live.title) + ". " : ""}${live.n} questions written by the gang. One attempt${st === "open" ? `, closes <b>${fmtIST(SP_CLOSE(live.day))}</b>` : ""}.</p>
+      ${btn}
+      ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}
+    </section>`;
+  }
+  const spTable = weeks.length ? `
+    <section class="special-table">
+      <h2>${SPECIAL} table</h2>
+      <table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Weeks</th><th class="num">Average</th><th class="num">Best</th></tr></thead>
+        <tbody>${spRows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num avg">${r.n ? r.avg.toFixed(1) : "–"}</td><td class="num">${r.n ? r.best : "–"}</td></tr>`).join("")}</tbody>
+      </table>
+      <p class="fine">Sunday specials only, ranked by average points. Separate from the daily standings.</p>
+      ${closed.length ? `<ul class="voyages">${closed.map(w => {
+        const list = spOf(w), mine = list.find(a => a.player === p);
+        const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
+        return `<li><button class="voyage" data-sp="${w.week}">
+          <span class="v-date"><span class="v-day">${SPECIAL}</span>${dayDate(w.day)}</span>
+          <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
+          <span class="v-go">Review →</span></button></li>`;
+      }).join("")}</ul>` : ""}
+    </section>` : "";
   const past = [];
   for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
-  $app.innerHTML = `
+  $app.innerHTML = `${spHero}
     <section class="hero">
       <div class="kicker">Day ${d + 1} · ${dayDate(d)}</div>
       ${hero}
@@ -225,6 +287,7 @@ async function home() {
       </table>
       <p class="fine">Ranked by average points per day, out of ${PER_QUIZ * MAX_PTS}. Missed days don't count against you.</p>
     </section>
+    ${spTable}
 
     <section>
       <h2>Past voyages</h2>
@@ -244,6 +307,23 @@ async function home() {
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
+  if (live) {
+    const mine = spOf(live).find(a => a.player === p);
+    const sg = document.getElementById("sp-go"), sr = document.getElementById("sp-resume"), sm = document.getElementById("sp-mine");
+    if (sg) sg.onclick = async () => {
+      sg.disabled = true;
+      try {
+        if (spState(live) !== "open") return home();
+        play(await store.startSpecial(p, live.week, live.day, live.n));
+      } catch (e) { sg.disabled = false; alertBox(`Couldn't start ${SPECIAL} (${e.code || e.message}). Check your connection and try again.`); }
+    };
+    if (sr) sr.onclick = () => play(mine);
+    if (sm) sm.onclick = () => review(mine, null, spOf(live));
+  }
+  $app.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => {
+    const w = weeks.find(x => x.week === b.dataset.sp), list = spOf(w), mine = list.find(a => a.player === p);
+    mine && mine.cur >= 0 ? review(mine, null, list) : reviewDay(w.day, list, w);
+  });
   if (mn) mn.onclick = () => review(mineToday, null, todays);
   $app.querySelectorAll("[data-day]").forEach(b => b.onclick = () => {
     const k = +b.dataset.day, list = byDay.get(k) || [];
@@ -273,7 +353,7 @@ async function play(at) {
     const end = Date.now() + SECONDS * 1000;
     $app.innerHTML = `
       <div class="qbar">
-        <div class="kicker">Question ${i + 1} <span class="of">of ${at.n}</span></div>
+        <div class="kicker">${special(at) ? `${SPECIAL} · ` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
         <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${SECONDS}</span></div>
       </div>
       <div class="timer" id="tm"><div style="width:100%"></div></div>
@@ -331,7 +411,7 @@ async function review(at, qs, list) {
   qs = qs || await quizQuestions(at);
   $app.innerHTML = `
     <section class="hero">
-      <div class="kicker">Day ${at.day + 1} · ${dayDate(at.day)} · ${esc(at.player)}</div>
+      <div class="kicker">${atLabel(at)} · ${esc(at.player)}</div>
       <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right</span></div>
       ${othersLine(list, at)}
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
@@ -349,14 +429,14 @@ async function review(at, qs, list) {
 }
 
 // answers for a finished day that this player didn't play
-async function reviewDay(d, list) {
+async function reviewDay(d, list, sp) {
   header();
-  if (d >= today()) return home();
+  if (sp ? spState(sp) !== "closed" : d >= today()) return home();
   loading();
-  const qs = await dayQuestions(d);
+  const qs = sp ? await specialQuestions(sp.week) : await dayQuestions(d);
   $app.innerHTML = `
     <section class="hero">
-      <div class="kicker">Day ${d + 1} · ${dayDate(d)}</div>
+      <div class="kicker">${sp ? `${SPECIAL} · ${dayDate(d)}` : `Day ${d + 1} · ${dayDate(d)}`}</div>
       <h1>The answers</h1>
       <p class="lede">You didn't sail this one, but here's what was asked.</p>
       ${othersLine(list)}
