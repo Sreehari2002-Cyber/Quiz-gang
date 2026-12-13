@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213k";
-import { check } from "./grade.js?v=20261213k";
+import { openStore } from "./store.js?v=20261213l";
+import { check } from "./grade.js?v=20261213l";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -181,6 +181,12 @@ function pinScreen(p) {
 
 // accepted appeals turn a wrong answer right, with the points its time would have earned
 // (also repairs an answer that was marked right but saved with 0 points, e.g. Jameer's "Kiwi" on 13 Dec)
+// answers Sreehari (the organiser) has ruled correct by hand; they work like accepted appeals
+const GRANTS = [
+  { attempt: "set-1-Nadeem", k: 8, note: "Indus treaty" },   // 13 Dec, Indus Waters Treaty
+];
+const grantsFor = appeals => [...appeals, ...GRANTS.filter(g => !appeals.some(x => x.attempt === g.attempt && x.k === g.k))
+  .map(g => ({ ...g, id: `grant-${g.attempt}-${g.k}`, status: "accepted", by: "Sreehari", grant: true }))];
 function withAppeals(at, appeals) {
   const won = appeals.filter(x => x.attempt === at.id && x.status === "accepted" && !at.ok[x.k]);
   const unpaid = at.pts ? at.ok.map((o, k) => o && !at.pts[k] ? k : -1).filter(k => k >= 0) : [];
@@ -222,6 +228,7 @@ async function home() {
   let attempts, all, weeks, appeals;
   try {
     [all, weeks, appeals] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => [])]);
+    appeals = grantsFor(appeals);
     all = all.map(a => withAppeals(a, appeals));
     attempts = all.filter(daily);
   }
@@ -468,12 +475,14 @@ async function review(at, qs, list) {
   loading();
   let appeals = [];
   [qs, appeals] = await Promise.all([qs || quizQuestions(at), store.appeals().catch(() => [])]);
+  appeals = grantsFor(appeals);
   at = withAppeals(at, appeals);
   const mineAp = k => appeals.find(x => x.attempt === at.id && x.k === k);
   const canAppeal = at.done && at.player === me() && at.pts;
   const apLine = (k, g) => {
-    if (!canAppeal || !g) return "";
     const x = mineAp(k);
+    if (x && x.grant) return `<div class="appeal ap-accepted">Marked right by Sreehari</div>`;
+    if (!canAppeal || !g) return "";
     if (!x) return at.ok[k] ? "" : `<div class="appeal"><button class="btn ghost small" data-appeal="${k}">Appeal: my answer is right</button></div>`;
     return `<div class="appeal ap-${x.status}">${x.status === "open" ? "Appeal sent, waiting for the crew" : x.status === "accepted" ? `Appeal accepted by ${esc(x.by)}` : `Appeal rejected by ${esc(x.by)}`}</div>`;
   };
