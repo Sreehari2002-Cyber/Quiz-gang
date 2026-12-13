@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213j";
-import { check } from "./grade.js?v=20261213j";
+import { openStore } from "./store.js?v=20261213k";
+import { check } from "./grade.js?v=20261213k";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -180,11 +180,15 @@ function pinScreen(p) {
 }
 
 // accepted appeals turn a wrong answer right, with the points its time would have earned
+// (also repairs an answer that was marked right but saved with 0 points, e.g. Jameer's "Kiwi" on 13 Dec)
 function withAppeals(at, appeals) {
   const won = appeals.filter(x => x.attempt === at.id && x.status === "accepted" && !at.ok[x.k]);
-  if (!won.length || !at.pts) return at;
+  const unpaid = at.pts ? at.ok.map((o, k) => o && !at.pts[k] ? k : -1).filter(k => k >= 0) : [];
+  if ((!won.length && !unpaid.length) || !at.pts) return at;
   const ok = [...at.ok], pts = [...at.pts];
-  for (const x of won) { ok[x.k] = true; pts[x.k] = pointsFor(at.secs && at.secs[x.k] != null ? at.secs[x.k] : SECONDS); }
+  const timed = k => pointsFor(at.secs && at.secs[k] != null ? at.secs[k] : SECONDS);
+  for (const k of unpaid) pts[k] = timed(k);
+  for (const x of won) { ok[x.k] = true; pts[x.k] = timed(x.k); }
   return { ...at, ok, pts, score: pts.reduce((s, v) => s + v, 0) };
 }
 // One table for every quiz (daily sets and Paisa Vasooli): total points, plus "D" (distinctive answer) for each question
