@@ -2,7 +2,15 @@
 
 A history & geography quiz for six friends. Every day at 9:00 AM India time a new set of 10 questions
 unlocks, the same for everyone, with one try each (typed answers, 60 seconds per question). Past sets can be
-reviewed with their answers whether you played them or not, and the leaderboard ranks by average score.
+reviewed with their answers whether you played them or not. Points: 10 for a right answer within 30 s,
+then 1 less every 5 s.
+
+- **Paisa Vasooli**: the Sunday special, with the gang's own questions (`data/special/`). Opens Sunday 9:00 AM,
+  closes Monday 10:00 PM, and has its own leaderboard.
+- **Leaderboards** rank by total points. **D** (distinctive answers) counts questions only one player got right.
+- **Appeals**: a wrong answer can be appealed from the review; anyone else in the crew accepts or rejects it.
+- **Flashcards**: every missed question becomes a card, reviewed Anki-style (Again / Hard / Good / Easy, new day at 4:00 AM).
+- Text is set in Calibri (Carlito, its free metric-compatible twin, where Calibri isn't installed).
 
 - `index.html`, `app.js`, `grade.js`, `store.js`, `style.css` — the static site (GitHub Pages).
 - `config.js` — Firebase web config (public by design; protection comes from `firestore.rules`).
