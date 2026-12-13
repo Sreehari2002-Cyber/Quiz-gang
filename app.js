@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213h";
-import { check } from "./grade.js?v=20261213h";
+import { openStore } from "./store.js?v=20261213i";
+import { check } from "./grade.js?v=20261213i";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -436,8 +436,16 @@ const backBtns = () => {
 // open appeals from the rest of the crew, for this player to decide
 function judgeList(appeals, p) {
   const open = appeals.filter(x => x.status === "open" && x.player !== p).sort((x, y) => x.ts - y.ts);
-  if (!open.length) return "";
-  return `<section class="appeals">
+  const mine = appeals.filter(x => x.player === p).sort((x, y) => y.ts - x.ts).slice(0, 10);
+  const mineHtml = mine.length ? `<section class="appeals">
+      <h2>Your appeals</h2>
+      <ul>${mine.map(x => `<li class="judge"><div class="j-who">${esc(x.label || "")}</div>
+        <div class="rev-q">${qtext(x.q)}</div>
+        <div class="given"><span class="you">You said <b>${esc(x.given)}</b></span><span class="muted">Answer <b>${esc(x.a)}</b></span></div>
+        <div class="appeal ap-${x.status}">${x.status === "open" ? "Waiting for someone else in the crew to decide" : x.status === "accepted" ? `Accepted by ${esc(x.by)}` : `Rejected by ${esc(x.by)}`}</div></li>`).join("")}</ul>
+    </section>` : "";
+  if (!open.length) return mineHtml;
+  return mineHtml + `<section class="appeals">
       <h2>Appeals to judge</h2>
       <ul>${open.map(x => `<li class="judge">
         <div class="j-who"><b>${esc(x.player)}</b> says their answer should count${x.label ? ` <span class="muted">· ${esc(x.label)}</span>` : ""}</div>
