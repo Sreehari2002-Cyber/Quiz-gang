@@ -203,4 +203,12 @@ h2 {
   .q { font-size: 24px; }
   .ledger td { padding: 12px 6px; font-size: 16px; }
 }
+/* computers: a little more room and larger type */
+@media (min-width: 960px) {
+  .top { padding-left: calc((100vw - 760px) / 2); padding-right: calc((100vw - 760px) / 2); }
+  main { max-width: 760px; }
+  h1 { font-size: 52px; }
+  .q { font-size: 34px; }
+  .hero { padding-top: 56px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
