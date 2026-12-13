@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213o";
-import { check } from "./grade.js?v=20261213o";
+import { openStore } from "./store.js?v=20261213p";
+import { check } from "./grade.js?v=20261213p";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -554,7 +554,11 @@ const missed = (all, p) => {
     if (a.player !== p || !a.done || !(daily(a) || special(a))) continue;
     a.ok.forEach((o, k) => {
       const id = `${a.id}:${k}`;
-      if (!o && !gone.has(id) && !(st[id] && st[id].removed)) out.push({ at: a, k, id, s: st[id] || null });
+      if (o || gone.has(id) || (st[id] && st[id].removed)) return;
+      const c = st[id] ? { ...st[id] } : null;
+      // day-long intervals always unlock at the 4 AM boundary (also fixes cards saved before this rule)
+      if (c && c.ivl >= 1) c.due = CARD_DAY0 + Math.floor((c.due - CARD_DAY0) / DAY) * DAY;
+      out.push({ at: a, k, id, s: c });
     });
   }
   return out;
@@ -568,10 +572,17 @@ function schedule(s, grade) {
   if (grade === "hard") { ease = Math.max(1.3, ease - 0.15); ivl = reps === 0 ? 1 : Math.max(1, Math.round(ivl * 1.2)); }
   if (grade === "good") ivl = reps === 0 ? 1 : reps === 1 ? 3 : Math.max(ivl + 1, Math.round(ivl * ease));
   if (grade === "easy") { ivl = reps === 0 ? 4 : Math.max(ivl + 2, Math.round(ivl * ease * 1.3)); ease += 0.15; }
-  return { ivl, ease, reps: reps + 1, due: Date.now() + ivl * DAY - 3 * 3600e3 };   // a little early, so "1 day" means tomorrow
+  return { ivl, ease, reps: reps + 1, due: studyDayStart(ivl) };
 }
+// like Anki, a new study day starts at 4:00 AM India time: a card due in N days unlocks at 4 AM, N days from now
+const CARD_DAY0 = Date.UTC(2026, 11, 12, 22, 30);   // 13 Dec 2026, 4:00 AM IST
+const studyDayStart = n => CARD_DAY0 + (Math.floor((Date.now() - CARD_DAY0) / DAY) + n) * DAY;
 const fmtIvl = n => n.lapse ? "10 min" : n.ivl === 1 ? "1 day" : n.ivl < 30 ? `${n.ivl} days` : n.ivl < 365 ? `${Math.round(n.ivl / 30)} mo` : `${(n.ivl / 365).toFixed(1)} yr`;
-const fmtWhen = ms => { const h = (ms - Date.now()) / 3600e3; return h < 1 ? "within the hour" : h < 24 ? `in ${Math.round(h)} h` : `in ${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? "" : "s"}`; };
+const fmtWhen = ms => {
+  if (ms - Date.now() < 3600e3) return "within the hour";
+  const d = Math.round((ms - studyDayStart(0)) / DAY);
+  return d <= 1 ? (ms === studyDayStart(1) ? "at 4:00 AM" : `at ${fmtIST(ms).split(", ").pop()}`) : `in ${d} days, at 4:00 AM`;
+};
 
 function cardsBox(all, p) {
   const deck = missed(all, p), due = deck.filter(c => isDue(c));
