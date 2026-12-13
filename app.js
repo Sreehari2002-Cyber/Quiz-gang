@@ -12,8 +12,8 @@ const shardCache = new Map();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = () => localStorage.getItem("quizgang:me");
 const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="data/img/${f}" alt="" loading="eager">`).join("")}</div>` : "";
-// only quizzes played on the current question bank count
-const current = a => a.bank === meta.bank;
+// only daily quizzes count (the older free-play quizzes are ignored)
+const daily = a => a.mode === "daily";
 
 // ---------- question bank ----------
 function rng(seed) {
@@ -22,22 +22,31 @@ function rng(seed) {
   let a = h >>> 0;
   return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-// Each player gets their own shuffled order of the bank. New questions are added as extra
-// "chunks" at the end, so earlier positions never change and nobody ever sees a repeat.
-const seqCache = {};
-function sequence(player) {
-  if (seqCache[player]) return seqCache[player];
+// One shared order for everybody. Day d gets questions d*10 .. d*10+9 of it, so the whole gang
+// plays the same set. New questions are added as extra "chunks" at the end, so earlier days never change.
+let seqCache = null;
+function sequence() {
+  if (seqCache) return seqCache;
   const out = [];
   meta.chunks.forEach((c, ci) => {
-    const r = rng(player + ":" + ci + ":" + meta.seed);
+    const r = rng("daily:" + ci + ":" + meta.seed);
     const p = c.slice();
     for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
     out.push(...p);
   });
-  return (seqCache[player] = out);
+  return (seqCache = out);
 }
-const quizIds = (player, start) => sequence(player).slice(start, start + PER_QUIZ);
-const quizzesLeft = (player, seen) => Math.max(0, Math.floor((sequence(player).length - seen) / PER_QUIZ));
+// A new set unlocks every day at 9:00 AM India time (03:30 UTC). Day 0 is 13 Dec 2026.
+const DAY_MS = 86400000;
+const DAY0 = Date.UTC(2026, 11, 13, 3, 30);
+const today = () => Math.max(0, Math.floor((Date.now() - DAY0) / DAY_MS));
+const dayDate = d => new Date(DAY0 + d * DAY_MS + 3 * 3600e3).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+const dayIds = d => sequence().slice(d * PER_QUIZ, d * PER_QUIZ + PER_QUIZ);
+const untilNext = () => {
+  const ms = DAY0 + (today() + 1) * DAY_MS - Date.now();
+  const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3);
+  return h ? `${h} h ${m} min` : `${m} min`;
+};
 async function shard(i) {
   if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}`).then(r => r.json()));
   return shardCache.get(i);
@@ -47,10 +56,8 @@ async function question(id) {
   const [q, a, alts, k, c, d, img] = rows[id % meta.shard];
   return { id, q, a, alts, k, c, d, img: img || [] };
 }
-async function quizQuestions(at) {
-  const ids = quizIds(at.player, at.start);
-  return Promise.all(ids.map(question));
-}
+const dayQuestions = d => Promise.all(dayIds(d).map(question));
+const quizQuestions = at => dayQuestions(at.day);
 async function loadNames() {
   if (!names) names = fetch(`data/names.json?v=${meta.n}`).then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
   return names;
@@ -89,42 +96,61 @@ async function home() {
   if (!p) return pick();
   $app.innerHTML = `<p class="muted center">Loading…</p>`;
   let attempts;
-  try { attempts = await store.attempts(); }
+  try { attempts = (await store.attempts()).filter(daily); }
   catch (e) {
     $app.innerHTML = `<div class="card"><p class="no-t">Can't reach the scoreboard (${esc(e.code || e.message)}).</p><p class="muted">If this says permission-denied, the Firebase security rules haven't been published yet.</p><button id="retry">Try again</button></div>`;
     document.getElementById("retry").onclick = home;
     return;
   }
-  const seen = attempts.filter(a => a.player === p).reduce((m, a) => Math.max(m, a.start + a.n), 0);
-  attempts = attempts.filter(current);
-  const open = attempts.find(a => a.player === p && !a.done && a.cur >= 0 && Date.now() - a.ts < 6 * 3600e3);
-  const rows = stats(attempts);
-  const mine = attempts.filter(a => a.player === p && a.cur >= 0).sort((a, b) => b.ts - a.ts);
-  const left = quizzesLeft(p, seen);
+  const d = today();
+  const byDay = new Map();
+  for (const a of attempts) { if (!byDay.has(a.day)) byDay.set(a.day, []); byDay.get(a.day).push(a); }
+  const mineToday = (byDay.get(d) || []).find(a => a.player === p);
+  const haveSet = dayIds(d).length === PER_QUIZ;
+  // today's unfinished quizzes are still being played, so they don't count yet
+  const rows = stats(attempts.filter(a => a.done || a.day < d));
+  const scoreLine = list => list.filter(a => a.cur >= 0).sort((x, y) => y.score - x.score)
+    .map(a => `${esc(a.player)} <b>${a.score}</b>${a.done ? "" : "*"}`).join(" · ");
+  let action;
+  if (!haveSet) action = `<p class="no-t">No questions left for today. More are on the way!</p>`;
+  else if (!mineToday) action = `<button id="go">Start today's quiz</button>`;
+  else if (!mineToday.done) action = `<button id="resume">Continue today's quiz</button>`;
+  else action = `<div class="big">${mineToday.score} / ${mineToday.n}</div><button class="secondary" id="mine">Review today's answers</button>`;
+  const past = [];
+  for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
   $app.innerHTML = `
     <div class="card center">
-      <h1>Ready, ${esc(p)}?</h1>
-      <p class="muted">${PER_QUIZ} questions · ${SECONDS} seconds each · type your answer.<br>Small spelling mistakes are fine, and a surname is enough for people. Questions come from your Anki quiz decks.</p>
-      ${open ? `<button id="resume">Continue your unfinished quiz</button>` : left ? `<button id="go">Start a quiz</button>` : `<p class="no-t">You've played every question so far. More are on the way!</p>`}
-      <p class="muted" style="font-size:13px;margin-top:12px">${meta.n.toLocaleString()} questions in the bank · ${left.toLocaleString()} fresh quizzes left for you</p>
+      <div class="muted">Today's quiz · ${dayDate(d)}</div>
+      <h1>${mineToday && mineToday.done ? `Done for today, ${esc(p)}!` : `Ready, ${esc(p)}?`}</h1>
+      ${action}
+      <p class="muted" style="font-size:14px;margin-top:14px">Everyone gets the same ${PER_QUIZ} questions, one try each · ${SECONDS} seconds per question · type your answer. Small spelling mistakes are fine, and a surname is enough for people.<br>Next set in <b>${untilNext()}</b> (9:00 AM).</p>
       ${store.shared ? "" : `<p class="no-t" style="font-size:13px">Test mode: scores are saved on this device only.</p>`}
     </div>
+    <div class="card"><b>Today's scores</b><br><span class="muted">${scoreLine(byDay.get(d) || []) || "Nobody has played yet."}</span></div>
     <h2>🏆 Leaderboard</h2>
     <div class="card"><table>
-      <tr><th>#</th><th>Player</th><th class="num">Quizzes</th><th class="num">Average</th><th class="num">Best</th></tr>
+      <tr><th>#</th><th>Player</th><th class="num">Days</th><th class="num">Average</th><th class="num">Best</th></tr>
       ${rows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td>${r.n ? i + 1 : "–"}</td><td>${esc(r.p)}</td><td class="num">${r.n}</td><td class="num">${r.n ? r.avg.toFixed(2) : "–"}</td><td class="num">${r.n ? r.best : "–"}</td></tr>`).join("")}
-    </table><p class="muted" style="font-size:13px;margin:8px 0 0">Ranked by average score out of ${PER_QUIZ}.</p></div>
-    <h2>Your past quizzes</h2>
-    ${mine.length ? mine.slice(0, 30).map(a => `<div class="card row"><div class="grow">${new Date(a.ts).toLocaleString()}<br><span class="muted">${a.score}/${a.n}${a.done ? "" : " (not finished)"}</span></div><button class="small secondary" data-r="${a.id}">Review</button></div>`).join("") : `<p class="muted">None yet.</p>`}
+    </table><p class="muted" style="font-size:13px;margin:8px 0 0">Ranked by average score out of ${PER_QUIZ}. Missed days don't count against you.</p></div>
+    <h2>Past days</h2>
+    ${past.length ? past.map(k => {
+      const list = byDay.get(k) || [], mine = list.find(a => a.player === p);
+      return `<div class="card row"><div class="grow">${dayDate(k)}<br><span class="muted" style="font-size:14px">${mine ? `You: <b>${mine.score}/${mine.n}</b>` : "You didn't play"}${list.length ? " · " + scoreLine(list.filter(a => a !== mine)) : ""}</span></div><button class="small secondary" data-day="${k}">Review</button></div>`;
+    }).join("") : `<p class="muted">The first set is today. Past sets show up here from tomorrow, with their answers, even if you missed them.</p>`}
   `;
-  const go = document.getElementById("go"), re = document.getElementById("resume");
+  const go = document.getElementById("go"), re = document.getElementById("resume"), mn = document.getElementById("mine");
   if (go) go.onclick = async () => {
     go.disabled = true;
-    try { play(await store.startQuiz(p, PER_QUIZ, { bank: meta.bank })); }
+    try { play(await store.startDaily(p, d, PER_QUIZ, { bank: meta.bank })); }
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
-  if (re) re.onclick = () => play(open);
-  $app.querySelectorAll("[data-r]").forEach(b => b.onclick = async () => review(await store.attempt(b.dataset.r)));
+  if (re) re.onclick = () => play(mineToday);
+  if (mn) mn.onclick = () => review(mineToday);
+  $app.querySelectorAll("[data-day]").forEach(b => b.onclick = () => {
+    const k = +b.dataset.day, list = byDay.get(k) || [];
+    const mine = list.find(a => a.player === p);
+    mine && mine.cur >= 0 ? review(mine, null, list) : reviewDay(k, list);
+  });
 }
 
 async function play(at) {
@@ -176,22 +202,44 @@ async function play(at) {
   next();
 }
 
-async function review(at, qs) {
+const othersLine = (list, skip) => {
+  const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => y.score - x.score)
+    .map(a => `${esc(a.player)} ${a.score}`).join(" · ");
+  return s ? `<p class="muted" style="font-size:14px;margin:10px 0 0">${s}</p>` : "";
+};
+const qCard = (q, k, body, cls = "") => `<div class="card rev ${cls}">
+  <div class="muted" style="font-size:13px">${k + 1}. <span class="tag">${q.c}</span></div>
+  <div style="font-weight:600;margin-top:4px">${esc(q.q)}</div>${pics(q)}${body}</div>`;
+
+async function review(at, qs, list) {
   header();
   if (!at) return home();
   $app.innerHTML = `<p class="muted center">Loading…</p>`;
   qs = qs || await quizQuestions(at);
   $app.innerHTML = `
-    <div class="card center"><div class="muted">${esc(at.player)} scored</div><div class="big">${at.score} / ${at.n}</div>
-    <button id="back">Back to leaderboard</button></div>
+    <div class="card center"><div class="muted">${dayDate(at.day)} · ${esc(at.player)} scored</div><div class="big">${at.score} / ${at.n}</div>
+    ${othersLine(list, at)}<button id="back" style="margin-top:12px">Back to leaderboard</button></div>
     ${qs.map((q, k) => {
       const g = at.given[k];
-      return `<div class="card rev ${at.ok[k] ? "ok" : "no"}">
-        <div class="muted" style="font-size:13px">${k + 1}. <span class="tag">${q.c}</span></div>
-        <div style="font-weight:600;margin-top:4px">${esc(q.q)}</div>${pics(q)}
-        <div class="given">${at.ok[k] ? "✅" : "❌"} Your answer: <b>${g ? esc(g) : "<span class='muted'>(no answer)</span>"}</b></div>
-        <div>Correct answer: <b class="ok-t">${esc(q.a)}</b></div></div>`;
+      return qCard(q, k, `<div class="given">${at.ok[k] ? "✅" : "❌"} Your answer: <b>${g ? esc(g) : "<span class='muted'>(no answer)</span>"}</b></div>
+        <div>Correct answer: <b class="ok-t">${esc(q.a)}</b></div>`, at.ok[k] ? "ok" : "no");
     }).join("")}
+    <div class="center"><button id="back2">Back to leaderboard</button></div>`;
+  document.getElementById("back").onclick = home;
+  document.getElementById("back2").onclick = home;
+}
+
+// answers for a finished day that this player didn't play
+async function reviewDay(d, list) {
+  header();
+  if (d >= today()) return home();
+  $app.innerHTML = `<p class="muted center">Loading…</p>`;
+  const qs = await dayQuestions(d);
+  $app.innerHTML = `
+    <div class="card center"><div class="muted">${dayDate(d)}</div><h1 style="margin-bottom:4px">Answers</h1>
+    <div class="muted">You didn't play this set.</div>${othersLine(list)}
+    <button id="back" style="margin-top:12px">Back to leaderboard</button></div>
+    ${qs.map((q, k) => qCard(q, k, `<div class="given">Answer: <b class="ok-t">${esc(q.a)}</b></div>`)).join("")}
     <div class="center"><button id="back2">Back to leaderboard</button></div>`;
   document.getElementById("back").onclick = home;
   document.getElementById("back2").onclick = home;
