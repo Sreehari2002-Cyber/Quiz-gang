@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213m";
-import { check } from "./grade.js?v=20261213m";
+import { openStore } from "./store.js?v=20261213n";
+import { check } from "./grade.js?v=20261213n";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -538,73 +538,114 @@ async function reviewDay(d, list, sp) {
   backBtns();
 }
 
-// ---------- flashcards: every question a player missed, until they remove it ----------
-const removedKey = p => `magellan:cards-removed:${p}`;
-const removed = p => new Set(JSON.parse(localStorage.getItem(removedKey(p)) || "[]"));
-const saveRemoved = (p, set) => localStorage.setItem(removedKey(p), JSON.stringify([...set]));
+// ---------- flashcards: every missed question becomes a card, reviewed Anki-style ----------
+// Spaced repetition (SM-2, like Anki): Again / Hard / Good / Easy set when the card comes back.
+// Card state is kept on this device: magellan:srs:<player> = { "<attempt id>:<k>": { due, ivl, ease, reps } }
+const DAY = 86400000, MIN = 60000;
+const srsKey = p => `magellan:srs:${p}`;
+const loadSrs = p => JSON.parse(localStorage.getItem(srsKey(p)) || "{}");
+const saveSrs = (p, st) => localStorage.setItem(srsKey(p), JSON.stringify(st));
+// cards removed with the older "Got it, remove" button stay removed
+const oldRemoved = p => new Set(JSON.parse(localStorage.getItem(`magellan:cards-removed:${p}`) || "[]"));
 // finished quizzes only, so nobody gets cards for a set they're still playing
 const missed = (all, p) => {
-  const gone = removed(p), out = [];
+  const st = loadSrs(p), gone = oldRemoved(p), out = [];
   for (const a of all) {
     if (a.player !== p || !a.done || !(daily(a) || special(a))) continue;
-    a.ok.forEach((o, k) => { if (!o && !gone.has(`${a.id}:${k}`)) out.push({ at: a, k }); });
+    a.ok.forEach((o, k) => {
+      const id = `${a.id}:${k}`;
+      if (!o && !gone.has(id) && !(st[id] && st[id].removed)) out.push({ at: a, k, id, s: st[id] || null });
+    });
   }
   return out;
 };
+const isDue = (c, now = Date.now()) => !c.s || c.s.due <= now;
+// what each answer would do to a card: returns its next state
+function schedule(s, grade) {
+  const cur = s || { ivl: 0, ease: 2.5, reps: 0 };
+  let { ivl, ease, reps } = cur;
+  if (grade === "again") return { ivl: 0, ease: Math.max(1.3, ease - 0.2), reps: 0, due: Date.now() + 10 * MIN, lapse: true };
+  if (grade === "hard") { ease = Math.max(1.3, ease - 0.15); ivl = reps === 0 ? 1 : Math.max(1, Math.round(ivl * 1.2)); }
+  if (grade === "good") ivl = reps === 0 ? 1 : reps === 1 ? 3 : Math.max(ivl + 1, Math.round(ivl * ease));
+  if (grade === "easy") { ivl = reps === 0 ? 4 : Math.max(ivl + 2, Math.round(ivl * ease * 1.3)); ease += 0.15; }
+  return { ivl, ease, reps: reps + 1, due: Date.now() + ivl * DAY - 3 * 3600e3 };   // a little early, so "1 day" means tomorrow
+}
+const fmtIvl = n => n.lapse ? "10 min" : n.ivl === 1 ? "1 day" : n.ivl < 30 ? `${n.ivl} days` : n.ivl < 365 ? `${Math.round(n.ivl / 30)} mo` : `${(n.ivl / 365).toFixed(1)} yr`;
+const fmtWhen = ms => { const h = (ms - Date.now()) / 3600e3; return h < 1 ? "within the hour" : h < 24 ? `in ${Math.round(h)} h` : `in ${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? "" : "s"}`; };
+
 function cardsBox(all, p) {
-  const n = missed(all, p).length;
+  const deck = missed(all, p), due = deck.filter(c => isDue(c));
+  const next = deck.filter(c => !isDue(c)).map(c => c.s.due).sort((x, y) => x - y)[0];
+  const fresh = due.filter(c => !c.s).length;
   return `<section class="cards-box">
       <h2>Flashcards</h2>
-      ${n ? `<p class="lede">${n} card${n === 1 ? "" : "s"} from questions you missed. Go through them until they stick, and remove the ones you've learned.</p>
-      <div class="actions"><button class="btn ghost" id="cards">Study ${n} card${n === 1 ? "" : "s"}</button></div>`
-        : `<p class="muted">No cards. Every question you miss turns into a flashcard here.</p>`}
+      ${!deck.length ? `<p class="muted">No cards yet. Every question you miss turns into a flashcard here.</p>`
+        : due.length ? `<p class="lede"><b>${due.length}</b> due now${fresh ? ` (${fresh} new)` : ""} · ${deck.length} in your deck. Rate each one and it comes back just before you'd forget it.</p>
+      <div class="actions"><button class="btn ghost" id="cards">Study ${due.length} card${due.length === 1 ? "" : "s"}</button></div>`
+        : `<p class="lede">All caught up. ${deck.length} card${deck.length === 1 ? "" : "s"} in your deck, next one due ${fmtWhen(next)}.</p>`}
     </section>`;
 }
 async function flashcards(all, p) {
   header();
   loading("Shuffling the deck…");
-  const deck = missed(all, p);
-  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  const queue = missed(all, p).filter(c => isDue(c));
+  // cards seen before first (oldest due), then new ones shuffled
+  const seen = queue.filter(c => c.s).sort((x, y) => x.s.due - y.s.due), fresh = queue.filter(c => !c.s);
+  for (let i = fresh.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [fresh[i], fresh[j]] = [fresh[j], fresh[i]]; }
+  const q0 = [...seen, ...fresh];
   const qsOf = new Map();
-  await Promise.all([...new Set(deck.map(c => c.at))].map(async at => qsOf.set(at.id, await quizQuestions(at))));
-  const gone = removed(p);
-  let i = 0, kept = 0;
+  await Promise.all([...new Set(q0.map(c => c.at))].map(async at => qsOf.set(at.id, await quizQuestions(at))));
+  const st = loadSrs(p), total0 = q0.length;
+  let done = 0;
   const show = () => {
-    if (i >= deck.length) {
+    if (!q0.length) {
       $app.innerHTML = `<section class="hero center">
         <div class="kicker">Flashcards</div>
-        <h1>${kept ? "Round done." : "Deck cleared."}</h1>
-        <p class="lede">${kept ? `${kept} card${kept === 1 ? "" : "s"} still in your deck for next time.` : "You removed every card. Nothing left to study."}</p>
-        <div class="actions center">${kept ? `<button class="btn" id="again">Go again</button>` : ""}<button class="btn ghost back">Back to the deck</button></div>
+        <h1>All caught up.</h1>
+        <p class="lede">${done} review${done === 1 ? "" : "s"} done. Each card comes back when it's due.</p>
+        <div class="actions center"><button class="btn ghost back">Back to the deck</button></div>
       </section>`;
-      backBtns();
-      const ag = document.getElementById("again"); if (ag) ag.onclick = () => flashcards(all, p);
-      return;
+      return backBtns();
     }
-    const c = deck[i], q = qsOf.get(c.at.id)[c.k], g = c.at.given[c.k];
+    const c = q0[0], q = qsOf.get(c.at.id)[c.k], g = c.at.given[c.k], s = st[c.id] || null;
+    const grades = ["again", "hard", "good", "easy"].map(gr => [gr, schedule(s, gr)]);
     $app.innerHTML = `
-      <div class="qbar"><div class="kicker">Flashcard ${i + 1} <span class="of">of ${deck.length}</span></div>
+      <div class="qbar"><div class="kicker">${s ? "Review" : "New card"} <span class="of">· ${q0.length} left</span></div>
         <button class="link back">Done</button></div>
-      <div class="steps">${deck.map((_, k) => `<span class="${k < i ? "hit" : k === i ? "now" : ""}"></span>`).join("")}</div>
+      <div class="timer"><div style="width:${total0 ? Math.round(100 * done / (done + q0.length)) : 0}%"></div></div>
       <div class="card">
         <div class="card-src">${esc(atLabel(c.at))} · question ${c.k + 1}</div>
         ${cat(q.c)}
         <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
         <div class="card-back" id="back" hidden>
           <div class="ans">Answer <b>${esc(q.a)}</b></div>
-          <div class="given"><span class="you">${g ? `You said <b>${esc(g)}</b>` : "You passed"}</span></div>
+          <div class="given"><span class="you">${g ? `In the quiz you said <b>${esc(g)}</b>` : "You passed in the quiz"}</span></div>
         </div>
       </div>
       <div class="actions" id="front-act"><button class="btn" id="flip">Show answer</button></div>
-      <div class="actions" id="back-act" hidden><button class="btn ghost" id="keep">Keep in deck</button><button class="btn" id="rm">Got it, remove</button></div>`;
+      <div id="back-act" hidden>
+        <div class="grades">${grades.map(([gr, n]) => `<button class="grade g-${gr}" data-g="${gr}"><b>${gr[0].toUpperCase() + gr.slice(1)}</b><span>${fmtIvl(n)}</span></button>`).join("")}</div>
+        <p class="fine center"><button class="link" id="rm">Remove this card for good</button></p>
+      </div>`;
     backBtns();
-    document.getElementById("flip").onclick = () => {
+    const flip = () => {
       document.getElementById("back").hidden = false;
       document.getElementById("front-act").hidden = true;
       document.getElementById("back-act").hidden = false;
     };
-    document.getElementById("keep").onclick = () => { kept++; i++; show(); };
-    document.getElementById("rm").onclick = () => { gone.add(`${c.at.id}:${c.k}`); saveRemoved(p, gone); i++; show(); };
+    document.getElementById("flip").onclick = flip;
+    $app.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
+      const n = schedule(s, b.dataset.g);
+      st[c.id] = { due: n.due, ivl: n.ivl, ease: n.ease, reps: n.reps };
+      saveSrs(p, st);
+      q0.shift(); done++;
+      if (n.lapse) q0.push({ ...c, s: st[c.id] });   // "Again" comes back later in this session
+      show();
+    });
+    document.getElementById("rm").onclick = () => {
+      st[c.id] = { ...(st[c.id] || {}), removed: true, due: Infinity };
+      saveSrs(p, st); q0.shift(); done++; show();
+    };
   };
   show();
 }
