@@ -1,4 +1,4 @@
-# Quiz Gang
+# Magellan
 
 A history & geography quiz for six friends. Every day at 9:00 AM India time a new set of 10 questions
 unlocks, the same for everyone, with one try each (typed answers, 40 seconds per question). Past sets can be
