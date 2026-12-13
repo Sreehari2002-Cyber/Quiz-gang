@@ -71,29 +71,42 @@ async function loadNames() {
 }
 
 // ---------- screens ----------
+const cat = c => `<span class="tag">${c === "geography" ? "Geography" : "History"}</span>`;
+const mono = p => `<span class="mono">${esc(p[0])}</span>`;
 function alertBox(msg) {
-  const d = document.createElement("div"); d.className = "card no-t"; d.textContent = msg; $app.prepend(d);
+  const d = document.createElement("div"); d.className = "notice"; d.textContent = msg; $app.prepend(d);
 }
 function header() {
   const p = me();
-  $who.innerHTML = p ? `Playing as <b>${esc(p)}</b> <button class="small secondary" id="sw">Switch</button>` : "";
+  $who.innerHTML = p ? `<span class="who-name">${esc(p)}</span><button class="link" id="sw">Switch</button>` : "";
   if (p) document.getElementById("sw").onclick = async () => { localStorage.removeItem("quizgang:me"); await store.auth.signOut(); pick(); };
 }
+const loading = (t = "Loading…") => { $app.innerHTML = `<p class="loading">${t}</p>`; };
 
 function pick() {
   header();
-  $app.innerHTML = `<h1>Who are you?</h1><div class="players">${PLAYERS.map(p => `<button data-p="${p}">${p}</button>`).join("")}</div>
-    ${store.shared ? `<p class="muted center" style="font-size:14px;margin-top:16px">Each name is protected by a 4-digit PIN. The first time you pick your name, the PIN you type becomes yours.</p>` : ""}`;
+  $app.innerHTML = `<section class="hero">
+      <div class="kicker">Crew manifest</div>
+      <h1>Who's on deck?</h1>
+      <p class="lede">A daily voyage through history and geography: ten questions, the same for the whole crew.</p>
+    </section>
+    <div class="crew">${PLAYERS.map(p => `<button class="crew-btn" data-p="${p}">${mono(p)}<span>${p}</span></button>`).join("")}</div>
+    ${store.shared ? `<p class="fine">Each name is locked with a 4-digit PIN. The first PIN typed for a name becomes its PIN.</p>` : ""}`;
   $app.querySelectorAll("[data-p]").forEach(b => b.onclick = () => store.shared ? pinScreen(b.dataset.p) : choose(b.dataset.p));
 }
 const choose = p => { localStorage.setItem("quizgang:me", p); home(); };
 
 function pinScreen(p) {
-  $app.innerHTML = `<div class="card center"><h1>${esc(p)}</h1>
-    <p class="muted">Enter your 4-digit PIN.<br>First time here? The PIN you type now becomes your PIN, so remember it.</p>
-    <form id="f" autocomplete="off"><input type="password" id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" style="text-align:center;letter-spacing:12px;font-size:28px;max-width:200px">
-    <div class="row" style="justify-content:center;margin-top:14px"><button type="button" class="secondary" id="back">Back</button><button type="submit" id="ok">Continue</button></div>
-    <p id="msg" class="no-t" style="min-height:1.4em;margin:12px 0 0"></p></form></div>`;
+  $app.innerHTML = `<section class="hero center">
+      ${mono(p).replace('class="mono"', 'class="mono lg"')}
+      <h1>${esc(p)}</h1>
+      <p class="lede">Enter your 4-digit PIN. First time here? The PIN you type now becomes yours, so remember it.</p>
+    </section>
+    <form id="f" class="pin-form" autocomplete="off">
+      <input type="password" id="pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="····" aria-label="PIN">
+      <p id="msg" class="err" role="alert"></p>
+      <div class="actions center"><button type="button" class="btn ghost" id="back">Back</button><button type="submit" class="btn" id="ok">Continue</button></div>
+    </form>`;
   const $pin = document.getElementById("pin"), $msg = document.getElementById("msg"), $ok = document.getElementById("ok");
   $pin.focus();
   $pin.oninput = () => { $pin.value = $pin.value.replace(/\D/g, "").slice(0, 4); };
@@ -106,7 +119,9 @@ function pinScreen(p) {
       const r = await store.auth.signIn(p, $pin.value);
       if (r === "wrong") { $msg.textContent = `That's not the PIN for ${p}.`; $pin.value = ""; $pin.focus(); $ok.disabled = false; return; }
       if (r === "created") {
-        $app.innerHTML = `<div class="card center"><h1>PIN saved</h1><p>${esc(p)} is now yours. Use the same PIN next time you sign in on a new phone or browser.</p><button id="go2">Continue</button></div>`;
+        $app.innerHTML = `<section class="hero center">${mono(p).replace('class="mono"', 'class="mono lg"')}<h1>PIN saved</h1>
+          <p class="lede">${esc(p)} is yours now. Use the same PIN when you sign in on another phone or browser.</p>
+          <div class="actions center"><button class="btn" id="go2">Continue</button></div></section>`;
         document.getElementById("go2").onclick = () => choose(p);
         return;
       }
@@ -133,50 +148,73 @@ async function home() {
   header();
   const p = me();
   if (!p) return pick();
-  $app.innerHTML = `<p class="muted center">Loading…</p>`;
+  loading();
   let attempts;
   try { attempts = (await store.attempts()).filter(daily); }
   catch (e) {
-    $app.innerHTML = `<div class="card"><p class="no-t">Can't reach the scoreboard (${esc(e.code || e.message)}).</p><p class="muted">If this says permission-denied, the Firebase security rules haven't been published yet.</p><button id="retry">Try again</button></div>`;
+    $app.innerHTML = `<div class="notice">Can't reach the scoreboard (${esc(e.code || e.message)}). Check your connection.</div><div class="actions"><button class="btn" id="retry">Try again</button></div>`;
     document.getElementById("retry").onclick = home;
     return;
   }
   const d = today();
   const byDay = new Map();
   for (const a of attempts) { if (!byDay.has(a.day)) byDay.set(a.day, []); byDay.get(a.day).push(a); }
-  const mineToday = (byDay.get(d) || []).find(a => a.player === p);
+  const todays = byDay.get(d) || [];
+  const mineToday = todays.find(a => a.player === p);
   const haveSet = dayIds(d).length === PER_QUIZ;
   // today's unfinished quizzes are still being played, so they don't count yet
   const rows = stats(attempts.filter(a => a.done || a.day < d));
-  const scoreLine = list => list.filter(a => a.cur >= 0).sort((x, y) => total(y) - total(x))
-    .map(a => `${esc(a.player)} <b>${total(a)}</b>${a.done ? "" : "*"}`).join(" · ");
-  let action;
-  if (!haveSet) action = `<p class="no-t">No questions left for today. More are on the way!</p>`;
-  else if (!mineToday) action = `<button id="go">Start today's quiz</button>`;
-  else if (!mineToday.done) action = `<button id="resume">Continue today's quiz</button>`;
-  else action = `<div class="big">${total(mineToday)} / ${outOf(mineToday)}</div><button class="secondary" id="mine">Review today's answers</button>`;
+  const played = list => list.filter(a => a.cur >= 0).sort((x, y) => total(y) - total(x));
+  const done = mineToday && mineToday.done;
+
+  let hero;
+  if (!haveSet) hero = `<h1>The hold is empty.</h1><p class="lede">No questions left for today. More are on the way.</p>`;
+  else if (done) hero = `<h1>Logged for today, ${esc(p)}.</h1>
+      <div class="score"><span class="score-n">${total(mineToday)}</span><span class="score-of">/ ${outOf(mineToday)} points</span></div>
+      <div class="actions"><button class="btn ghost" id="mine">Review your answers</button></div>`;
+  else hero = `<h1>Ten questions.<br>One attempt.</h1>
+      <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>`;
+
   const past = [];
   for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
   $app.innerHTML = `
-    <div class="card center">
-      <div class="muted">Today's quiz · ${dayDate(d)}</div>
-      <h1>${mineToday && mineToday.done ? `Done for today, ${esc(p)}!` : `Ready, ${esc(p)}?`}</h1>
-      ${action}
-      <p class="muted" style="font-size:14px;margin-top:14px">Everyone gets the same ${PER_QUIZ} questions, one try each · ${SECONDS} seconds per question · type your answer. A right answer in the first 30 seconds scores 10 points, then 1 less for every 5 seconds after. Small spelling mistakes are fine, and a surname is enough for people.<br>Next set in <b>${untilNext()}</b> (9:00 AM).</p>
-      ${store.shared ? "" : `<p class="no-t" style="font-size:13px">Test mode: scores are saved on this device only.</p>`}
-    </div>
-    <div class="card"><b>Today's scores</b><br><span class="muted">${scoreLine(byDay.get(d) || []) || "Nobody has played yet."}</span></div>
-    <h2>🏆 Leaderboard</h2>
-    <div class="card"><table>
-      <tr><th>#</th><th>Player</th><th class="num">Days</th><th class="num">Average</th><th class="num">Best</th></tr>
-      ${rows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td>${r.n ? i + 1 : "–"}</td><td>${esc(r.p)}</td><td class="num">${r.n}</td><td class="num">${r.n ? r.avg.toFixed(2) : "–"}</td><td class="num">${r.n ? r.best : "–"}</td></tr>`).join("")}
-    </table><p class="muted" style="font-size:13px;margin:8px 0 0">Ranked by average points out of ${PER_QUIZ * MAX_PTS}. Missed days don't count against you.</p></div>
-    <h2>Past days</h2>
-    ${past.length ? past.map(k => {
-      const list = byDay.get(k) || [], mine = list.find(a => a.player === p);
-      return `<div class="card row"><div class="grow">${dayDate(k)}<br><span class="muted" style="font-size:14px">${mine ? `You: <b>${total(mine)}/${outOf(mine)}</b>` : "You didn't play"}${list.length ? " · " + scoreLine(list.filter(a => a !== mine)) : ""}</span></div><button class="small secondary" data-day="${k}">Review</button></div>`;
-    }).join("") : `<p class="muted">The first set is today. Past sets show up here from tomorrow, with their answers, even if you missed them.</p>`}
-  `;
+    <section class="hero">
+      <div class="kicker">Day ${d + 1} · ${dayDate(d)}</div>
+      ${hero}
+      <ul class="rules">
+        <li><b>${SECONDS} s</b> per question</li>
+        <li><b>10 pts</b> if right within 30 s, then 1 less every 5 s</li>
+        <li><b>Spelling</b> forgiven, surnames accepted</li>
+      </ul>
+      <p class="fine">Next set in <b>${untilNext()}</b>, at 9:00 AM.${store.shared ? "" : ` <span class="err">Test mode: scores stay on this device.</span>`}</p>
+    </section>
+
+    <section>
+      <h2>Today's log</h2>
+      ${played(todays).length ? `<ol class="log">${played(todays).map(a => `<li class="${a.player === p ? "me" : ""}"><span>${esc(a.player)}</span><span class="num">${a.done ? total(a) : `<span class="muted">sailing…</span>`}</span></li>`).join("")}</ol>`
+        : `<p class="muted">Nobody has played today's set yet.</p>`}
+    </section>
+
+    <section>
+      <h2>Standings</h2>
+      <table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Days</th><th class="num">Average</th><th class="num">Best</th></tr></thead>
+        <tbody>${rows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num avg">${r.n ? r.avg.toFixed(1) : "–"}</td><td class="num">${r.n ? r.best : "–"}</td></tr>`).join("")}</tbody>
+      </table>
+      <p class="fine">Ranked by average points per day, out of ${PER_QUIZ * MAX_PTS}. Missed days don't count against you.</p>
+    </section>
+
+    <section>
+      <h2>Past voyages</h2>
+      ${past.length ? `<ul class="voyages">${past.map(k => {
+        const list = byDay.get(k) || [], mine = list.find(a => a.player === p);
+        const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
+        return `<li><button class="voyage" data-day="${k}">
+          <span class="v-date"><span class="v-day">Day ${k + 1}</span>${dayDate(k)}</span>
+          <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
+          <span class="v-go">Review →</span></button></li>`;
+      }).join("")}</ul>` : `<p class="muted">The first set is today. From tomorrow, every finished set appears here with its answers, even if you missed it.</p>`}
+    </section>`;
   const go = document.getElementById("go"), re = document.getElementById("resume"), mn = document.getElementById("mine");
   if (go) go.onclick = async () => {
     go.disabled = true;
@@ -184,7 +222,7 @@ async function home() {
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
-  if (mn) mn.onclick = () => review(mineToday);
+  if (mn) mn.onclick = () => review(mineToday, null, todays);
   $app.querySelectorAll("[data-day]").forEach(b => b.onclick = () => {
     const k = +b.dataset.day, list = byDay.get(k) || [];
     const mine = list.find(a => a.player === p);
@@ -193,7 +231,7 @@ async function home() {
 }
 
 async function play(at) {
-  $app.innerHTML = `<p class="muted center">Loading questions…</p>`;
+  loading("Hoisting the sails…");
   const [qs, nm] = await Promise.all([quizQuestions(at), loadNames()]);
   const given = [...at.given], ok = [...at.ok];
   let i = at.cur;
@@ -212,11 +250,18 @@ async function play(at) {
     await store.update(at.id, { cur: i, given, ok, pts, secs, score: score() });
     const end = Date.now() + SECONDS * 1000;
     $app.innerHTML = `
-      <div class="row"><span class="muted grow">Question ${i + 1} of ${at.n}</span><span class="secs" id="secs">${SECONDS}</span></div>
+      <div class="qbar">
+        <div class="kicker">Question ${i + 1} <span class="of">of ${at.n}</span></div>
+        <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${SECONDS}</span></div>
+      </div>
       <div class="timer" id="tm"><div style="width:100%"></div></div>
+      <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
+      ${cat(q.c)}
       <div class="q">${esc(q.q)}</div>${pics(q)}
-      <form id="f" autocomplete="off"><input type="text" id="ans" placeholder="Type your answer" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <div class="row" style="margin-top:12px"><span class="grow"><span class="tag">${q.c}</span></span><button class="secondary" type="button" id="skip">Skip</button><button type="submit">Submit</button></div></form>`;
+      <form id="f" class="answer" autocomplete="off">
+        <input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Answer</button></div>
+      </form>`;
     const $ans = document.getElementById("ans");
     $ans.focus();
     let doneQ = false;
@@ -233,6 +278,7 @@ async function play(at) {
       const left = Math.max(0, end - Date.now());
       const s = Math.ceil(left / 1000);
       document.getElementById("secs").textContent = s;
+      document.getElementById("worth").textContent = `${pointsFor(SECONDS - left / 1000)} pts`;
       const tm = document.getElementById("tm");
       tm.firstChild.style.width = (left / (SECONDS * 10)) + "%";
       tm.classList.toggle("low", s <= 10);
@@ -246,52 +292,64 @@ async function play(at) {
 
 const othersLine = (list, skip) => {
   const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => total(y) - total(x))
-    .map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
-  return s ? `<p class="muted" style="font-size:14px;margin:10px 0 0">${s}</p>` : "";
+    .map(a => `${esc(a.player)} <b>${total(a)}</b>`).join(" · ");
+  return s ? `<p class="fine">Crew: ${s}</p>` : "";
 };
-const qCard = (q, k, body, cls = "") => `<div class="card rev ${cls}">
-  <div class="muted" style="font-size:13px">${k + 1}. <span class="tag">${q.c}</span></div>
-  <div style="font-weight:600;margin-top:4px">${esc(q.q)}</div>${pics(q)}${body}</div>`;
+const qCard = (q, k, body, cls = "") => `<li class="rev ${cls}">
+  <div class="rev-n">${k + 1}</div>
+  <div class="rev-body">${cat(q.c)}<div class="rev-q">${esc(q.q)}</div>${pics(q)}${body}</div></li>`;
+const backBtns = () => {
+  document.querySelectorAll(".back").forEach(b => b.onclick = home);
+};
 
 async function review(at, qs, list) {
   header();
   if (!at) return home();
-  $app.innerHTML = `<p class="muted center">Loading…</p>`;
+  loading();
   qs = qs || await quizQuestions(at);
   $app.innerHTML = `
-    <div class="card center"><div class="muted">${dayDate(at.day)} · ${esc(at.player)} scored</div><div class="big">${total(at)} / ${outOf(at)}</div>
-    ${othersLine(list, at)}<button id="back" style="margin-top:12px">Back to leaderboard</button></div>
-    ${qs.map((q, k) => {
+    <section class="hero">
+      <div class="kicker">Day ${at.day + 1} · ${dayDate(at.day)} · ${esc(at.player)}</div>
+      <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right</span></div>
+      ${othersLine(list, at)}
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
+    </section>
+    <ol class="review">${qs.map((q, k) => {
       const g = at.given[k];
-      return qCard(q, k, `<div class="given">${at.ok[k] ? "✅" : "❌"} Your answer: <b>${g ? esc(g) : "<span class='muted'>(no answer)</span>"}</b>${at.pts ? ` <span class="muted">· ${at.pts[k]} pts${at.secs && at.secs[k] != null && g ? ` in ${at.secs[k]} s` : ""}</span>` : ""}</div>
-        <div>Correct answer: <b class="ok-t">${esc(q.a)}</b></div>`, at.ok[k] ? "ok" : "no");
-    }).join("")}
-    <div class="center"><button id="back2">Back to leaderboard</button></div>`;
-  document.getElementById("back").onclick = home;
-  document.getElementById("back2").onclick = home;
+      const verdict = at.ok[k]
+        ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${at.secs[k]} s` : ""}</span>`
+        : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${at.secs[k]} s` : ""}</span>`;
+      return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(g)}</b>` : ""}</span></div>
+        <div class="ans">Answer <b>${esc(q.a)}</b></div>`, at.ok[k] ? "ok" : "no");
+    }).join("")}</ol>
+    <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
+  backBtns();
 }
 
 // answers for a finished day that this player didn't play
 async function reviewDay(d, list) {
   header();
   if (d >= today()) return home();
-  $app.innerHTML = `<p class="muted center">Loading…</p>`;
+  loading();
   const qs = await dayQuestions(d);
   $app.innerHTML = `
-    <div class="card center"><div class="muted">${dayDate(d)}</div><h1 style="margin-bottom:4px">Answers</h1>
-    <div class="muted">You didn't play this set.</div>${othersLine(list)}
-    <button id="back" style="margin-top:12px">Back to leaderboard</button></div>
-    ${qs.map((q, k) => qCard(q, k, `<div class="given">Answer: <b class="ok-t">${esc(q.a)}</b></div>`)).join("")}
-    <div class="center"><button id="back2">Back to leaderboard</button></div>`;
-  document.getElementById("back").onclick = home;
-  document.getElementById("back2").onclick = home;
+    <section class="hero">
+      <div class="kicker">Day ${d + 1} · ${dayDate(d)}</div>
+      <h1>The answers</h1>
+      <p class="lede">You didn't sail this one, but here's what was asked.</p>
+      ${othersLine(list)}
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
+    </section>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">Answer <b>${esc(q.a)}</b></div>`)).join("")}</ol>
+    <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
+  backBtns();
 }
 
 (async function main() {
   try {
     [store, meta] = await Promise.all([openStore(), fetch("data/meta.json", { cache: "no-cache" }).then(r => r.json())]);
   } catch (e) {
-    $app.innerHTML = `<div class="card no-t">Could not load the quiz: ${esc(e.message)}</div>`;
+    $app.innerHTML = `<div class="notice">Could not load the quiz: ${esc(e.message)}</div>`;
     return;
   }
   // with Firebase, the signed-in account decides who you are (a saved name alone isn't enough)
