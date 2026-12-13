@@ -18,6 +18,8 @@ const shardCache = new Map();
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = () => localStorage.getItem("quizgang:me");
+// the original card text; a closing "Type only ..." line says which part of a multi-part card is asked
+const qtext = t => { const m = String(t).match(/^([\s\S]*?)\n\n(Type (?:only|any|the) [\s\S]*)$/); return m ? `${esc(m[1])}<span class="ask">${esc(m[2])}</span>` : esc(t); };
 const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="data/img/${f}" alt="" loading="eager">`).join("")}</div>` : "";
 // only daily quizzes count (the older free-play quizzes are ignored)
 // and only the set that is currently assigned to that day (a reset retires a set for good)
@@ -60,7 +62,7 @@ const untilNext = () => {
   return h ? `${h} h ${m} min` : `${m} min`;
 };
 async function shard(i) {
-  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}`).then(r => r.json()));
+  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}o`).then(r => r.json()));
   return shardCache.get(i);
 }
 async function question(id) {
@@ -71,7 +73,7 @@ async function question(id) {
 const dayQuestions = d => Promise.all(dayIds(d).map(question));
 const quizQuestions = at => dayQuestions(at.day);
 async function loadNames() {
-  if (!names) names = fetch(`data/names.json?v=${meta.n}`).then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
+  if (!names) names = fetch(`data/names.json?v=${meta.n}o`).then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
   return names;
 }
 
@@ -277,7 +279,7 @@ async function play(at) {
       <div class="timer" id="tm"><div style="width:100%"></div></div>
       <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
       ${cat(q.c)}
-      <div class="q">${esc(q.q)}</div>${pics(q)}
+      <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
       <form id="f" class="answer" autocomplete="off">
         <input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Answer</button></div>
@@ -317,7 +319,7 @@ const othersLine = (list, skip) => {
 };
 const qCard = (q, k, body, cls = "") => `<li class="rev ${cls}">
   <div class="rev-n">${k + 1}</div>
-  <div class="rev-body">${cat(q.c)}<div class="rev-q">${esc(q.q)}</div>${pics(q)}${body}</div></li>`;
+  <div class="rev-body">${cat(q.c)}<div class="rev-q">${qtext(q.q)}</div>${pics(q)}${body}</div></li>`;
 const backBtns = () => {
   document.querySelectorAll(".back").forEach(b => b.onclick = home);
 };

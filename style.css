@@ -180,7 +180,11 @@ h2 {
 .rev { display: grid; grid-template-columns: 44px 1fr; gap: 6px; padding: 22px 0; border-bottom: 1px solid var(--rule); }
 .rev-n { font: italic 500 26px/1 var(--serif); color: var(--ink-3); padding-top: 2px; }
 .rev.ok .rev-n { color: var(--sea); } .rev.no .rev-n { color: var(--rust); }
-.rev-q { font: 500 19px/1.4 var(--serif); margin: 6px 0 12px; }
+.rev-q { font: 500 19px/1.4 var(--serif); margin: 6px 0 12px; white-space: pre-line; }
+.q { white-space: pre-line; }
+.ask { display: block; margin-top: 14px; padding-left: 12px; border-left: 3px solid var(--brass, #b08d57); font: 600 16px/1.45 var(--sans, sans-serif); letter-spacing: 0; }
+.q.long { font-size: 21px; line-height: 1.42; }
+.q.xlong { font-size: 18px; line-height: 1.5; }
 .rev .pics { margin: 0 0 12px; } .rev .pics img { max-height: 240px; }
 .given { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; margin-bottom: 4px; }
 .hit-t { color: var(--sea); font-weight: 600; } .miss-t { color: var(--rust); font-weight: 600; }

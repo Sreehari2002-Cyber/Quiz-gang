@@ -86,3 +86,5 @@ def norm(s):
 names = sorted({norm(a) for r in out if r for a in r[2] if r[3] != "year"} - {""})
 json.dump(names, open(f"{SITE}/data/names.json", "w"), ensure_ascii=False)
 print("questions", meta["n"], "chunks", [len(c) for c in cids], "images", len(used), "cats", Counter(r[4] for r in out if r))
+# put the original Anki card wording back (see tools/orig/restore_orig.py)
+os.system(f"python3 {os.path.dirname(os.path.abspath(__file__))}/orig/restore_orig.py {SITE} {A}/queue.json {chunks_f}")
