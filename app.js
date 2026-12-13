@@ -4,6 +4,13 @@ import { check } from "./grade.js";
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
 const SECONDS = 40;
+// Speed scoring: a correct answer within 30 s earns 10 points, then 1 point less for every
+// further 5 seconds (30-35 s: 9, 35-40 s: 8). Wrong or no answer: 0.
+const FULL_SECS = 30, MAX_PTS = 10;
+const pointsFor = secs => Math.max(0, MAX_PTS - Math.max(0, Math.ceil((secs - FULL_SECS) / 5)));
+// quizzes saved before speed scoring stored the number correct, so count those as 10 each
+const total = a => a.pts ? (a.score || 0) : (a.score || 0) * MAX_PTS;
+const outOf = a => a.n * MAX_PTS;
 const $app = document.getElementById("app");
 const $who = document.getElementById("who");
 let store, meta, names = null;
@@ -116,7 +123,7 @@ function stats(attempts) {
   for (const a of attempts) {
     if (!by[a.player] || a.cur < 0) continue;
     const s = by[a.player];
-    s.n++; s.sum += a.score || 0; s.best = Math.max(s.best, a.score || 0);
+    s.n++; s.sum += total(a); s.best = Math.max(s.best, total(a));
   }
   return Object.values(by).map(s => ({ ...s, avg: s.n ? s.sum / s.n : 0 }))
     .sort((x, y) => (y.n > 0) - (x.n > 0) || y.avg - x.avg || y.n - x.n);
@@ -141,13 +148,13 @@ async function home() {
   const haveSet = dayIds(d).length === PER_QUIZ;
   // today's unfinished quizzes are still being played, so they don't count yet
   const rows = stats(attempts.filter(a => a.done || a.day < d));
-  const scoreLine = list => list.filter(a => a.cur >= 0).sort((x, y) => y.score - x.score)
-    .map(a => `${esc(a.player)} <b>${a.score}</b>${a.done ? "" : "*"}`).join(" · ");
+  const scoreLine = list => list.filter(a => a.cur >= 0).sort((x, y) => total(y) - total(x))
+    .map(a => `${esc(a.player)} <b>${total(a)}</b>${a.done ? "" : "*"}`).join(" · ");
   let action;
   if (!haveSet) action = `<p class="no-t">No questions left for today. More are on the way!</p>`;
   else if (!mineToday) action = `<button id="go">Start today's quiz</button>`;
   else if (!mineToday.done) action = `<button id="resume">Continue today's quiz</button>`;
-  else action = `<div class="big">${mineToday.score} / ${mineToday.n}</div><button class="secondary" id="mine">Review today's answers</button>`;
+  else action = `<div class="big">${total(mineToday)} / ${outOf(mineToday)}</div><button class="secondary" id="mine">Review today's answers</button>`;
   const past = [];
   for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
   $app.innerHTML = `
@@ -155,7 +162,7 @@ async function home() {
       <div class="muted">Today's quiz · ${dayDate(d)}</div>
       <h1>${mineToday && mineToday.done ? `Done for today, ${esc(p)}!` : `Ready, ${esc(p)}?`}</h1>
       ${action}
-      <p class="muted" style="font-size:14px;margin-top:14px">Everyone gets the same ${PER_QUIZ} questions, one try each · ${SECONDS} seconds per question · type your answer. Small spelling mistakes are fine, and a surname is enough for people.<br>Next set in <b>${untilNext()}</b> (9:00 AM).</p>
+      <p class="muted" style="font-size:14px;margin-top:14px">Everyone gets the same ${PER_QUIZ} questions, one try each · ${SECONDS} seconds per question · type your answer. A right answer in the first 30 seconds scores 10 points, then 1 less for every 5 seconds after. Small spelling mistakes are fine, and a surname is enough for people.<br>Next set in <b>${untilNext()}</b> (9:00 AM).</p>
       ${store.shared ? "" : `<p class="no-t" style="font-size:13px">Test mode: scores are saved on this device only.</p>`}
     </div>
     <div class="card"><b>Today's scores</b><br><span class="muted">${scoreLine(byDay.get(d) || []) || "Nobody has played yet."}</span></div>
@@ -163,11 +170,11 @@ async function home() {
     <div class="card"><table>
       <tr><th>#</th><th>Player</th><th class="num">Days</th><th class="num">Average</th><th class="num">Best</th></tr>
       ${rows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td>${r.n ? i + 1 : "–"}</td><td>${esc(r.p)}</td><td class="num">${r.n}</td><td class="num">${r.n ? r.avg.toFixed(2) : "–"}</td><td class="num">${r.n ? r.best : "–"}</td></tr>`).join("")}
-    </table><p class="muted" style="font-size:13px;margin:8px 0 0">Ranked by average score out of ${PER_QUIZ}. Missed days don't count against you.</p></div>
+    </table><p class="muted" style="font-size:13px;margin:8px 0 0">Ranked by average points out of ${PER_QUIZ * MAX_PTS}. Missed days don't count against you.</p></div>
     <h2>Past days</h2>
     ${past.length ? past.map(k => {
       const list = byDay.get(k) || [], mine = list.find(a => a.player === p);
-      return `<div class="card row"><div class="grow">${dayDate(k)}<br><span class="muted" style="font-size:14px">${mine ? `You: <b>${mine.score}/${mine.n}</b>` : "You didn't play"}${list.length ? " · " + scoreLine(list.filter(a => a !== mine)) : ""}</span></div><button class="small secondary" data-day="${k}">Review</button></div>`;
+      return `<div class="card row"><div class="grow">${dayDate(k)}<br><span class="muted" style="font-size:14px">${mine ? `You: <b>${total(mine)}/${outOf(mine)}</b>` : "You didn't play"}${list.length ? " · " + scoreLine(list.filter(a => a !== mine)) : ""}</span></div><button class="small secondary" data-day="${k}">Review</button></div>`;
     }).join("") : `<p class="muted">The first set is today. Past sets show up here from tomorrow, with their answers, even if you missed them.</p>`}
   `;
   const go = document.getElementById("go"), re = document.getElementById("resume"), mn = document.getElementById("mine");
@@ -191,17 +198,18 @@ async function play(at) {
   const given = [...at.given], ok = [...at.ok];
   let i = at.cur;
   // a question that was on screen when the page was closed counts as unanswered
-  if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; }
+  const pts = at.pts ? [...at.pts] : Array(at.n).fill(0), secs = at.secs ? [...at.secs] : Array(at.n).fill(null);
+  if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
   i = i + 1;
-  const score = () => ok.filter(Boolean).length;
+  const score = () => pts.reduce((s, x) => s + x, 0);
 
   const next = async () => {
     if (i >= at.n) {
-      await store.update(at.id, { given, ok, score: score(), done: true, cur: at.n - 1 });
-      return review({ ...at, given, ok, score: score(), done: true }, qs);
+      await store.update(at.id, { given, ok, pts, secs, score: score(), done: true, cur: at.n - 1 });
+      return review({ ...at, given, ok, pts, secs, score: score(), done: true }, qs);
     }
     const q = qs[i];
-    await store.update(at.id, { cur: i, given, ok, score: score() });
+    await store.update(at.id, { cur: i, given, ok, pts, secs, score: score() });
     const end = Date.now() + SECONDS * 1000;
     $app.innerHTML = `
       <div class="row"><span class="muted grow">Question ${i + 1} of ${at.n}</span><span class="secs" id="secs">${SECONDS}</span></div>
@@ -216,6 +224,8 @@ async function play(at) {
       if (doneQ) return; doneQ = true; clearInterval(tick);
       given[i] = $ans.value.trim();
       ok[i] = check(given[i], q, nm);
+      secs[i] = Math.min(SECONDS, Math.round((Date.now() - (end - SECONDS * 1000)) / 100) / 10);
+      pts[i] = ok[i] ? pointsFor(secs[i]) : 0;
       i++;
       next();
     };
@@ -235,8 +245,8 @@ async function play(at) {
 }
 
 const othersLine = (list, skip) => {
-  const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => y.score - x.score)
-    .map(a => `${esc(a.player)} ${a.score}`).join(" · ");
+  const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => total(y) - total(x))
+    .map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
   return s ? `<p class="muted" style="font-size:14px;margin:10px 0 0">${s}</p>` : "";
 };
 const qCard = (q, k, body, cls = "") => `<div class="card rev ${cls}">
@@ -249,11 +259,11 @@ async function review(at, qs, list) {
   $app.innerHTML = `<p class="muted center">Loading…</p>`;
   qs = qs || await quizQuestions(at);
   $app.innerHTML = `
-    <div class="card center"><div class="muted">${dayDate(at.day)} · ${esc(at.player)} scored</div><div class="big">${at.score} / ${at.n}</div>
+    <div class="card center"><div class="muted">${dayDate(at.day)} · ${esc(at.player)} scored</div><div class="big">${total(at)} / ${outOf(at)}</div>
     ${othersLine(list, at)}<button id="back" style="margin-top:12px">Back to leaderboard</button></div>
     ${qs.map((q, k) => {
       const g = at.given[k];
-      return qCard(q, k, `<div class="given">${at.ok[k] ? "✅" : "❌"} Your answer: <b>${g ? esc(g) : "<span class='muted'>(no answer)</span>"}</b></div>
+      return qCard(q, k, `<div class="given">${at.ok[k] ? "✅" : "❌"} Your answer: <b>${g ? esc(g) : "<span class='muted'>(no answer)</span>"}</b>${at.pts ? ` <span class="muted">· ${at.pts[k]} pts${at.secs && at.secs[k] != null && g ? ` in ${at.secs[k]} s` : ""}</span>` : ""}</div>
         <div>Correct answer: <b class="ok-t">${esc(q.a)}</b></div>`, at.ok[k] ? "ok" : "no");
     }).join("")}
     <div class="center"><button id="back2">Back to leaderboard</button></div>`;
