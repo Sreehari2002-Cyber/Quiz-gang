@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213i";
-import { check } from "./grade.js?v=20261213i";
+import { openStore } from "./store.js?v=20261213j";
+import { check } from "./grade.js?v=20261213j";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -187,7 +187,7 @@ function withAppeals(at, appeals) {
   for (const x of won) { ok[x.k] = true; pts[x.k] = pointsFor(at.secs && at.secs[x.k] != null ? at.secs[x.k] : SECONDS); }
   return { ...at, ok, pts, score: pts.reduce((s, v) => s + v, 0) };
 }
-// One table for every quiz (daily sets and Paisa Vasooli): total points, plus "U" for each question
+// One table for every quiz (daily sets and Paisa Vasooli): total points, plus "D" (distinctive answer) for each question
 // that only one player got right (needs at least two players on that quiz).
 function stats(attempts) {
   const by = Object.fromEntries(PLAYERS.map(p => [p, { p, n: 0, sum: 0, u: 0 }]));
@@ -253,8 +253,8 @@ async function home() {
   rows.push(...stats(attempts.filter(a => a.done || a.day < d)));
   const spRows = stats(spAtt.filter(a => a.done || weeks.some(w => w.week === a.week && spState(w) === "closed")));
   const ledger = rs => `<table class="ledger">
-        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Questions only this player got right">U</th><th class="num">Points</th></tr></thead>
-        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}U` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
+        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
       </table>`;
   let spHero = "";
   if (live) {
@@ -275,7 +275,7 @@ async function home() {
     <section class="special-table">
       <h2>${SPECIAL} table</h2>
       ${ledger(spRows)}
-      <p class="fine">Sunday specials only, ranked by total points, with their own <b>U</b>.</p>
+      <p class="fine">Sunday specials only, ranked by total points, with their own <b>D</b> (distinctive answers).</p>
       ${closed.length ? `<ul class="voyages">${closed.map(w => {
         const list = spOf(w), mine = list.find(a => a.player === p);
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
@@ -309,7 +309,7 @@ async function home() {
     <section>
       <h2>Standings</h2>
       ${ledger(rows)}
-      <p class="fine">Daily sets, ranked by total points. <b>U</b> counts questions that only you got right (on sets at least two people played). Accepted appeals count.</p>
+      <p class="fine">Daily sets, ranked by total points. <b>D</b> is for distinctive answers: questions only you got right (on sets at least two people played). Accepted appeals count.</p>
     </section>
     ${spTable}
 
