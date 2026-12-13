@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213q";
-import { check } from "./grade.js?v=20261213q";
+import { openStore } from "./store.js?v=20261214a";
+import { check } from "./grade.js?v=20261214a";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -405,7 +405,7 @@ async function play(at) {
       <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
       <form id="f" class="answer" autocomplete="off">
         <input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
-        <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Answer</button></div>
+        <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form>`;
     const $ans = document.getElementById("ans");
     $ans.focus();
