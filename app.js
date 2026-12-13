@@ -20,7 +20,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const me = () => localStorage.getItem("quizgang:me");
 const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="data/img/${f}" alt="" loading="eager">`).join("")}</div>` : "";
 // only daily quizzes count (the older free-play quizzes are ignored)
-const daily = a => a.mode === "daily";
+// and only the set that is currently assigned to that day (a reset retires a set for good)
+const daily = a => a.mode === "daily" && a.set === setOf(a.day);
 
 // ---------- question bank ----------
 function rng(seed) {
@@ -48,7 +49,11 @@ const DAY_MS = 86400000;
 const DAY0 = Date.UTC(2026, 11, 13, 3, 30);
 const today = () => Math.max(0, Math.floor((Date.now() - DAY0) / DAY_MS));
 const dayDate = d => new Date(DAY0 + d * DAY_MS + 3 * 3600e3).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
-const dayIds = d => sequence().slice(d * PER_QUIZ, d * PER_QUIZ + PER_QUIZ);
+// Days whose set was thrown away and replaced. Each reset moves that day and every later day one
+// set further along the shared order, so a retired set of 10 is never shown again.
+const RESET_DAYS = [0];
+const setOf = d => d + RESET_DAYS.filter(r => r <= d).length;
+const dayIds = d => sequence().slice(setOf(d) * PER_QUIZ, setOf(d) * PER_QUIZ + PER_QUIZ);
 const untilNext = () => {
   const ms = DAY0 + (today() + 1) * DAY_MS - Date.now();
   const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3);
@@ -81,6 +86,21 @@ function header() {
   $who.innerHTML = p ? `<span class="who-name">${esc(p)}</span><button class="link" id="sw">Switch</button>` : "";
   if (p) document.getElementById("sw").onclick = async () => { localStorage.removeItem("quizgang:me"); await store.auth.signOut(); pick(); };
 }
+// light / dark toggle (the choice is remembered on this device)
+const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>`;
+const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>`;
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#111a24" : "#f3ecdf";
+  const b = document.getElementById("theme");
+  b.innerHTML = t === "dark" ? SUN : MOON;
+  b.title = b.ariaLabel = t === "dark" ? "Switch to light mode" : "Switch to dark mode";
+}
+setTheme(document.documentElement.dataset.theme || "light");
+document.getElementById("theme").onclick = () => {
+  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("magellan:theme", t); setTheme(t);
+};
 const loading = (t = "Loading…") => { $app.innerHTML = `<p class="loading">${t}</p>`; };
 
 function pick() {
@@ -218,7 +238,7 @@ async function home() {
   const go = document.getElementById("go"), re = document.getElementById("resume"), mn = document.getElementById("mine");
   if (go) go.onclick = async () => {
     go.disabled = true;
-    try { play(await store.startDaily(p, d, PER_QUIZ, { bank: meta.bank })); }
+    try { play(await store.startDaily(p, d, PER_QUIZ, { bank: meta.bank, set: setOf(d) })); }
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);

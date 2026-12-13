@@ -6,6 +6,17 @@
   --brass: #a8722a; --sea: #2d6a55; --rust: #a2402b;
   --serif: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bar: rgba(243, 236, 223, .92);
+  color-scheme: light;
+}
+/* night watch: the same chart by lamplight */
+:root[data-theme="dark"] {
+  --paper: #111a24; --paper-2: #17222e; --card: #18232f;
+  --ink: #ebe3d3; --ink-2: #aeb2b6; --ink-3: #7d8189;
+  --rule: rgba(235, 227, 211, .16); --rule-2: rgba(235, 227, 211, .055);
+  --brass: #d49b4c; --sea: #5fb08f; --rust: #e0775f;
+  --bar: rgba(17, 26, 36, .9);
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -25,12 +36,20 @@ body {
 .top {
   position: sticky; top: 0; z-index: 5;
   display: flex; justify-content: space-between; align-items: center;
-  padding: 14px max(20px, calc((100vw - 680px) / 2)); background: rgba(243, 236, 223, .92);
+  padding: 14px max(20px, calc((100vw - 680px) / 2)); background: var(--bar);
   backdrop-filter: blur(6px); border-bottom: 1px solid var(--rule);
 }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
 .brand span { font: 600 22px/1 var(--serif); letter-spacing: .01em; font-variation-settings: "opsz" 72; }
 .rose { width: 28px; height: 28px; color: var(--ink); }
+.theme {
+  width: 34px; height: 34px; display: grid; place-items: center; padding: 0; cursor: pointer;
+  background: transparent; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 50%;
+}
+.theme:hover { color: var(--brass); border-color: var(--brass); }
+.theme:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+.theme svg { width: 17px; height: 17px; }
+.top-right { display: flex; align-items: center; gap: 14px; }
 .who { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--ink-2); }
 .who-name { font-weight: 600; color: var(--ink); }
 button.link { background: none; border: 0; padding: 0; color: var(--ink-2); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
