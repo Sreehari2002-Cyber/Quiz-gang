@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213d";
-import { check } from "./grade.js?v=20261213d";
+import { openStore } from "./store.js?v=20261213e";
+import { check } from "./grade.js?v=20261213e";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -353,7 +353,7 @@ async function play(at) {
     const end = Date.now() + SECONDS * 1000;
     $app.innerHTML = `
       <div class="qbar">
-        <div class="kicker">${special(at) ? `${SPECIAL} · ` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
+        <div class="kicker">${special(at) ? `<span class="sp-k">${SPECIAL}</span>` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
         <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${SECONDS}</span></div>
       </div>
       <div class="timer" id="tm"><div style="width:100%"></div></div>

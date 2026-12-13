@@ -162,14 +162,15 @@ h2 {
 /* question */
 .qbar { display: flex; justify-content: space-between; align-items: flex-end; padding-top: 28px; }
 .qbar .kicker { margin: 0; }
+.sp-k { display: block; margin-bottom: 6px; font-style: italic; font-family: var(--serif); text-transform: none; letter-spacing: 0; font-size: 15px; }
 .qstat { display: flex; align-items: baseline; gap: 14px; }
-.worth { font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--sea); }
+.worth { white-space: nowrap; font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--sea); }
 .secs { font: 500 34px/1 var(--serif); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
 .timer { height: 3px; background: var(--rule); margin-top: 12px; }
 .timer > div { height: 100%; background: var(--ink); transition: width .25s linear; }
 .timer.low > div { background: var(--rust); }
 .timer.low ~ * .secs, .timer.low + .steps { }
-.steps { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin: 10px 0 30px; }
+.steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 10px 0 30px; }
 .steps span { height: 4px; background: var(--rule-2); }
 .steps .hit { background: var(--sea); } .steps .miss { background: var(--rust); opacity: .7; } .steps .now { background: var(--ink); }
 .tag { display: inline-block; font: 600 11px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
