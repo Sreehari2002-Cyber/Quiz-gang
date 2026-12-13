@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213l";
-import { check } from "./grade.js?v=20261213l";
+import { openStore } from "./store.js?v=20261213m";
+import { check } from "./grade.js?v=20261213m";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -311,6 +311,7 @@ async function home() {
     </section>
 
     ${judgeList(appeals, p)}
+    ${cardsBox(all, p)}
     <section>
       <h2>Today's log</h2>
       ${played(todays).length ? `<ol class="log">${played(todays).map(a => `<li class="${a.player === p ? "me" : ""}"><span>${esc(a.player)}</span><span class="num">${a.done ? total(a) : `<span class="muted">sailing…</span>`}</span></li>`).join("")}</ol>`
@@ -342,6 +343,8 @@ async function home() {
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
+  const fc = document.getElementById("cards");
+  if (fc) fc.onclick = () => flashcards(all, p);
   $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
     b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = true);
     try { await store.rule(b.dataset.id, b.dataset.rule, p); home(); }
@@ -533,6 +536,77 @@ async function reviewDay(d, list, sp) {
     <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">Answer <b>${esc(q.a)}</b></div>`)).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
+}
+
+// ---------- flashcards: every question a player missed, until they remove it ----------
+const removedKey = p => `magellan:cards-removed:${p}`;
+const removed = p => new Set(JSON.parse(localStorage.getItem(removedKey(p)) || "[]"));
+const saveRemoved = (p, set) => localStorage.setItem(removedKey(p), JSON.stringify([...set]));
+// finished quizzes only, so nobody gets cards for a set they're still playing
+const missed = (all, p) => {
+  const gone = removed(p), out = [];
+  for (const a of all) {
+    if (a.player !== p || !a.done || !(daily(a) || special(a))) continue;
+    a.ok.forEach((o, k) => { if (!o && !gone.has(`${a.id}:${k}`)) out.push({ at: a, k }); });
+  }
+  return out;
+};
+function cardsBox(all, p) {
+  const n = missed(all, p).length;
+  return `<section class="cards-box">
+      <h2>Flashcards</h2>
+      ${n ? `<p class="lede">${n} card${n === 1 ? "" : "s"} from questions you missed. Go through them until they stick, and remove the ones you've learned.</p>
+      <div class="actions"><button class="btn ghost" id="cards">Study ${n} card${n === 1 ? "" : "s"}</button></div>`
+        : `<p class="muted">No cards. Every question you miss turns into a flashcard here.</p>`}
+    </section>`;
+}
+async function flashcards(all, p) {
+  header();
+  loading("Shuffling the deck…");
+  const deck = missed(all, p);
+  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  const qsOf = new Map();
+  await Promise.all([...new Set(deck.map(c => c.at))].map(async at => qsOf.set(at.id, await quizQuestions(at))));
+  const gone = removed(p);
+  let i = 0, kept = 0;
+  const show = () => {
+    if (i >= deck.length) {
+      $app.innerHTML = `<section class="hero center">
+        <div class="kicker">Flashcards</div>
+        <h1>${kept ? "Round done." : "Deck cleared."}</h1>
+        <p class="lede">${kept ? `${kept} card${kept === 1 ? "" : "s"} still in your deck for next time.` : "You removed every card. Nothing left to study."}</p>
+        <div class="actions center">${kept ? `<button class="btn" id="again">Go again</button>` : ""}<button class="btn ghost back">Back to the deck</button></div>
+      </section>`;
+      backBtns();
+      const ag = document.getElementById("again"); if (ag) ag.onclick = () => flashcards(all, p);
+      return;
+    }
+    const c = deck[i], q = qsOf.get(c.at.id)[c.k], g = c.at.given[c.k];
+    $app.innerHTML = `
+      <div class="qbar"><div class="kicker">Flashcard ${i + 1} <span class="of">of ${deck.length}</span></div>
+        <button class="link back">Done</button></div>
+      <div class="steps">${deck.map((_, k) => `<span class="${k < i ? "hit" : k === i ? "now" : ""}"></span>`).join("")}</div>
+      <div class="card">
+        <div class="card-src">${esc(atLabel(c.at))} · question ${c.k + 1}</div>
+        ${cat(q.c)}
+        <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
+        <div class="card-back" id="back" hidden>
+          <div class="ans">Answer <b>${esc(q.a)}</b></div>
+          <div class="given"><span class="you">${g ? `You said <b>${esc(g)}</b>` : "You passed"}</span></div>
+        </div>
+      </div>
+      <div class="actions" id="front-act"><button class="btn" id="flip">Show answer</button></div>
+      <div class="actions" id="back-act" hidden><button class="btn ghost" id="keep">Keep in deck</button><button class="btn" id="rm">Got it, remove</button></div>`;
+    backBtns();
+    document.getElementById("flip").onclick = () => {
+      document.getElementById("back").hidden = false;
+      document.getElementById("front-act").hidden = true;
+      document.getElementById("back-act").hidden = false;
+    };
+    document.getElementById("keep").onclick = () => { kept++; i++; show(); };
+    document.getElementById("rm").onclick = () => { gone.add(`${c.at.id}:${c.k}`); saveRemoved(p, gone); i++; show(); };
+  };
+  show();
 }
 
 (async function main() {
