@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213f";
-import { check } from "./grade.js?v=20261213f";
+import { openStore } from "./store.js?v=20261213g";
+import { check } from "./grade.js?v=20261213g";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
@@ -250,8 +250,12 @@ async function home() {
   const live = weeks.filter(w => spState(w) !== "closed").sort((x, y) => x.day - y.day)[0];
   const closed = weeks.filter(w => spState(w) === "closed").sort((x, y) => y.day - x.day);
   // unfinished quizzes still being played don't count yet
-  rows.push(...stats([...attempts.filter(a => a.done || a.day < d),
-    ...spAtt.filter(a => a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))]));
+  rows.push(...stats(attempts.filter(a => a.done || a.day < d)));
+  const spRows = stats(spAtt.filter(a => a.done || weeks.some(w => w.week === a.week && spState(w) === "closed")));
+  const ledger = rs => `<table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Questions only this player got right">U</th><th class="num">Points</th></tr></thead>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}U` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
+      </table>`;
   let spHero = "";
   if (live) {
     const mine = spOf(live).find(a => a.player === p), st = spState(live);
@@ -267,9 +271,11 @@ async function home() {
       ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}
     </section>`;
   }
-  const spTable = closed.length ? `
+  const spTable = weeks.length ? `
     <section class="special-table">
-      ${closed.length ? `<h2>Past ${SPECIAL}</h2>` : ""}
+      <h2>${SPECIAL} table</h2>
+      ${ledger(spRows)}
+      <p class="fine">Sunday specials only, ranked by total points, with their own <b>U</b>.</p>
       ${closed.length ? `<ul class="voyages">${closed.map(w => {
         const list = spOf(w), mine = list.find(a => a.player === p);
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
@@ -302,11 +308,8 @@ async function home() {
 
     <section>
       <h2>Standings</h2>
-      <table class="ledger">
-        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Questions only this player got right">U</th><th class="num">Points</th></tr></thead>
-        <tbody>${rows.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n ? (r.u ? `${r.u}U` : "–") : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
-      </table>
-      <p class="fine">Total points from every quiz, daily sets and ${SPECIAL} together. <b>U</b> counts questions that only you got right. Accepted appeals count.</p>
+      ${ledger(rows)}
+      <p class="fine">Daily sets, ranked by total points. <b>U</b> counts questions that only you got right (on sets at least two people played). Accepted appeals count.</p>
     </section>
     ${spTable}
 
