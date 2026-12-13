@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261213n";
-import { check } from "./grade.js?v=20261213n";
+import { openStore } from "./store.js?v=20261213o";
+import { check } from "./grade.js?v=20261213o";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;

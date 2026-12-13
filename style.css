@@ -68,7 +68,7 @@ section { margin: 0 0 40px; }
   content: "SUNDAY SPECIAL"; position: absolute; top: -11px; right: 18px; padding: 3px 10px;
   font: 700 10px/1.4 var(--sans); letter-spacing: .18em; color: var(--paper); background: var(--brass);
 }
-.special-t { font-style: italic; color: var(--brass); }
+.special-t { color: var(--brass); }
 .special-table h2 { color: var(--brass); border-bottom-color: var(--brass); }
 .special-table .voyages { margin-top: 18px; }
 h1 { font: 500 40px/1.08 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -.015em; margin: 0 0 16px; }
@@ -81,7 +81,7 @@ h2 {
 .muted { color: var(--ink-3); }
 .fine { font-size: 14px; color: var(--ink-2); margin: 14px 0 0; }
 .err { color: var(--rust); min-height: 1.5em; margin: 10px 0 0; font-size: 15px; }
-.loading { font: italic 400 18px var(--serif); color: var(--ink-3); text-align: center; padding: 80px 0; }
+.loading { font: 400 18px var(--serif); color: var(--ink-3); text-align: center; padding: 80px 0; }
 .notice { border: 1px solid var(--rust); color: var(--rust); padding: 14px 16px; margin: 24px 0; background: var(--card); }
 
 /* buttons */
@@ -126,7 +126,7 @@ h2 {
 .score { display: flex; align-items: baseline; gap: 12px; margin: 4px 0 6px; flex-wrap: wrap; }
 .score-n { font: 500 88px/0.9 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -.03em; font-variant-numeric: lining-nums; }
 .score-n.big { font-size: 104px; }
-.score-of { font: italic 400 18px var(--serif); color: var(--ink-2); }
+.score-of { font: 400 18px var(--serif); color: var(--ink-2); }
 .rules { list-style: none; padding: 0; margin: 30px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .rules li { padding: 14px 14px 14px 0; font-size: 14px; color: var(--ink-2); line-height: 1.4; }
 .rules li + li { padding-left: 14px; border-left: 1px solid var(--rule); }
@@ -142,7 +142,7 @@ h2 {
 .ledger th { font: 600 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); text-align: left; padding: 0 8px 10px; }
 .ledger td { padding: 13px 8px; border-bottom: 1px solid var(--rule); font-size: 17px; }
 .ledger .num { text-align: right; font-variant-numeric: tabular-nums; }
-.ledger .rank { width: 28px; font: italic 500 20px var(--serif); color: var(--brass); padding-left: 0; }
+.ledger .rank { width: 28px; font: 500 20px var(--serif); color: var(--brass); padding-left: 0; }
 .ledger .avg { font: 500 21px var(--serif); }
 .ledger tr.me td { background: var(--card); }
 .ledger tr.me td:nth-child(2) { font-weight: 600; }
@@ -179,7 +179,7 @@ h2 {
 /* question */
 .qbar { display: flex; justify-content: space-between; align-items: flex-end; padding-top: 28px; }
 .qbar .kicker { margin: 0; }
-.sp-k { display: block; margin-bottom: 6px; font-style: italic; font-family: var(--serif); text-transform: none; letter-spacing: 0; font-size: 15px; }
+.sp-k { display: block; margin-bottom: 6px; font-family: var(--serif); text-transform: none; letter-spacing: 0; font-size: 15px; }
 .qstat { display: flex; align-items: baseline; gap: 14px; }
 .worth { white-space: nowrap; font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--sea); }
 .secs { font: 500 34px/1 var(--serif); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
@@ -198,14 +198,14 @@ h2 {
   width: 100%; padding: 16px 2px 12px; font: 400 24px var(--serif); color: var(--ink);
   background: transparent; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0;
 }
-.answer input::placeholder { color: var(--ink-3); font-style: italic; }
+.answer input::placeholder { color: var(--ink-3); }
 .answer input:focus { outline: none; border-bottom-color: var(--brass); }
 .answer .actions { justify-content: flex-end; }
 
 /* review */
 .review { list-style: none; padding: 0; margin: 20px 0 0; border-top: 1px solid var(--ink); }
 .rev { display: grid; grid-template-columns: 44px 1fr; gap: 6px; padding: 22px 0; border-bottom: 1px solid var(--rule); }
-.rev-n { font: italic 500 26px/1 var(--serif); color: var(--ink-3); padding-top: 2px; }
+.rev-n { font: 500 26px/1 var(--serif); color: var(--ink-3); padding-top: 2px; }
 .rev.ok .rev-n { color: var(--sea); } .rev.no .rev-n { color: var(--rust); }
 .rev-q { font: 500 19px/1.4 var(--serif); margin: 6px 0 12px; white-space: pre-line; }
 .q { white-space: pre-line; }
