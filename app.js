@@ -3,9 +3,9 @@ import { check } from "./grade.js";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 const PER_QUIZ = 10;
-const SECONDS = 40;
+const SECONDS = 60;
 // Speed scoring: a correct answer within 30 s earns 10 points, then 1 point less for every
-// further 5 seconds (30-35 s: 9, 35-40 s: 8). Wrong or no answer: 0.
+// further 5 seconds (30-35 s: 9 ... 55-60 s: 4). Wrong or no answer: 0.
 const FULL_SECS = 30, MAX_PTS = 10;
 const pointsFor = secs => Math.max(0, MAX_PTS - Math.max(0, Math.ceil((secs - FULL_SECS) / 5)));
 // quizzes saved before speed scoring stored the number correct, so count those as 10 each

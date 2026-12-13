@@ -1,7 +1,7 @@
 # Magellan
 
 A history & geography quiz for six friends. Every day at 9:00 AM India time a new set of 10 questions
-unlocks, the same for everyone, with one try each (typed answers, 40 seconds per question). Past sets can be
+unlocks, the same for everyone, with one try each (typed answers, 60 seconds per question). Past sets can be
 reviewed with their answers whether you played them or not, and the leaderboard ranks by average score.
 
 - `index.html`, `app.js`, `grade.js`, `store.js`, `style.css` — the static site (GitHub Pages).
