@@ -198,7 +198,7 @@ async function play(at) {
   const given = [...at.given], ok = [...at.ok];
   let i = at.cur;
   // a question that was on screen when the page was closed counts as unanswered
-  const pts = at.pts ? [...at.pts] : Array(at.n).fill(0), secs = at.secs ? [...at.secs] : Array(at.n).fill(null);
+  const pts = at.pts ? [...at.pts] : at.ok.map(x => x ? MAX_PTS : 0), secs = at.secs ? [...at.secs] : Array(at.n).fill(null);
   if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
   i = i + 1;
   const score = () => pts.reduce((s, x) => s + x, 0);
