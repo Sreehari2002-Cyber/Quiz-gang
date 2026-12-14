@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214x";
-import { check, norm } from "./grade.js?v=20261214x";
+import { openStore } from "./store.js?v=20261214y";
+import { check, norm } from "./grade.js?v=20261214y";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1262,6 +1262,7 @@ const GAMES = {
   states: { file: "states", title: "US states", ask: "Which state is filled in?", blurb: "Name the state filled in on the US map." },
   straits: { file: "straits", title: "Straits", ask: "Which strait is marked?", blurb: "Name the strait shown in blue or ringed in red." },
   seas: { file: "seas", title: "Seas", ask: "Which sea is this?", blurb: "Name the sea shown in blue." },
+  elements: { file: "elements", title: "Elements", ask: "Which element is this?", blurb: "Name the element from its number, discovery and name story." },
   flags: { file: "flags", title: "Flags", ask: "Whose flag is this?", blurb: "Name the country from its flag." },
   films: { file: "films", title: "Movie freak", ask: "Which film is this?", blurb: "IMDb's top 500 films. Name the film from its year and story." },
 };
@@ -1284,6 +1285,8 @@ function gameDeck(g, n) {
   return { next: () => { const i = d.shift(); localStorage.setItem(k, JSON.stringify(d)); if (!d.length) localStorage.removeItem(k); return i; } };
 }
 function gamePicture(g, it) {
+  if (g === "elements") return `<div class="film el"><div class="el-z">${it.z}</div><div class="el-l">Atomic number</div>
+      <dl class="el-f"><dt>Discovered</dt><dd>${esc(it.y)}</dd><dt>Named after</dt><dd>${esc(it.why)}</dd></dl></div>`;
   if (g === "flags") return `<img class="gflag" src="data/games/flags/${it.f}.webp" alt="A flag">`;
   if (g === "films") return `<div class="film"><div class="film-t">${it.y}</div>
       ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}</div>`;
@@ -1331,7 +1334,7 @@ async function game(g) {
         <div class="facts-s">${esc(it.g)}</div>
         <div class="facts-s">${it.o ? `Won <b>${it.o} Oscar${it.o === 1 ? "" : "s"}</b>` : "No Oscar wins"}${it.on ? ` from ${it.on} nomination${it.on === 1 ? "" : "s"}` : ""} · IMDb ${it.r}</div>
         ${it.ow ? `<ul class="oscars">${it.ow.map(w => { const [k, ...v] = w.split(": "); return `<li><b>${esc(k)}</b>${v.length ? ` · ${esc(v.join(": "))}` : ""}</li>`; }).join("")}</ul>` : ""}` : ""}
-        ${g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : ""}
+        ${g === "elements" ? `<div class="facts-s">Symbol <b>${esc(it.s)}</b></div>` : g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : ""}
         ${given && !ok ? `<div class="given">You said <b>${esc(given)}</b></div>` : ""}
         <div class="actions"><button class="btn" id="gnext">Next</button></div>`;
       const nx = document.getElementById("gnext"); nx.focus(); nx.onclick = round;
