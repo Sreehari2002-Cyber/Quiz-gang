@@ -58,6 +58,13 @@ for k, i in enumerate(order):
         if part or pic_lost:
             text += "\n\nType only the answer to: " + rw; stats["directive"] += 1
     r[0] = text; stats["orig"] += 1
+    # multi-part card: keep the card's full answer (shown in brackets after the asked part)
+    if "\n\nType " in text:
+        back = re.sub(r"\s+", " ", re.sub(r"\s*\n\s*", " · ", it["a"].replace("\r", "").strip())).strip(" ·")
+        back = re.sub(r" +([,.;:!?])", r"\1", back)
+        if back and n(back) != n(r[1]):
+            if len(back) > 260: back = back[:257].rsplit(" ", 1)[0] + "…"
+            del r[7:]; r.append(back)
 for s in range(0, len(out), SH):
     json.dump(out[s:s+SH], open(f"{SITE}/data/q/{s//SH}.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 def norm(s):

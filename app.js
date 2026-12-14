@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214b";
-import { check } from "./grade.js?v=20261214b";
+import { openStore } from "./store.js?v=20261214c";
+import { check } from "./grade.js?v=20261214c";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -87,13 +87,13 @@ const untilNext = () => {
   return h ? `${h} h ${m} min` : `${m} min`;
 };
 async function shard(i) {
-  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}o`).then(r => r.json()));
+  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}f`).then(r => r.json()));
   return shardCache.get(i);
 }
 async function question(id) {
   const rows = await shard(Math.floor(id / meta.shard));
-  const [q, a, alts, k, c, d, img] = rows[id % meta.shard];
-  return { id, q, a, alts, k, c, d, img: img || [] };
+  const [q, a, alts, k, c, d, img, full] = rows[id % meta.shard];
+  return { id, q, a, alts, k, c, d, img: img || [], full };
 }
 const dayQuestions = d => Promise.all(dayIds(d).map(question));
 const quizQuestions = at => special(at) ? specialQuestions(at.week) : dayQuestions(at.day);
@@ -444,6 +444,8 @@ const othersLine = (list, skip) => {
     .map(a => `${esc(a.player)} <b>${total(a)}</b>`).join(" · ");
   return s ? `<p class="fine">Crew: ${s}</p>` : "";
 };
+// the asked part in bold; for multi-part cards the card's full answer follows in brackets
+const ansHtml = q => `Answer <b>${esc(q.a)}</b>${q.full ? ` <span class="full">(${esc(q.full)})</span>` : ""}`;
 const qCard = (q, k, body, cls = "") => `<li class="rev ${cls}">
   <div class="rev-n">${k + 1}</div>
   <div class="rev-body">${cat(q.c)}<div class="rev-q">${qtext(q.q)}</div>${pics(q)}${body}</div></li>`;
@@ -509,7 +511,7 @@ async function review(at, qs, list) {
         ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${at.secs[k]} s` : ""}</span>`
         : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${at.secs[k]} s` : ""}</span>`;
       return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(g)}</b>` : ""}</span></div>
-        <div class="ans">Answer <b>${esc(q.a)}</b></div>${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
+        <div class="ans">${ansHtml(q)}</div>${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
     }).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
@@ -540,7 +542,7 @@ async function reviewDay(d, list, sp) {
       ${othersLine(list)}
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
     </section>
-    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">Answer <b>${esc(q.a)}</b></div>`)).join("")}</ol>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>`)).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
 }
@@ -615,7 +617,7 @@ async function modQuiz(quiz) {
       ${list.length ? `<p class="fine">${list.map(a => `${esc(a.player)} <b>${a.done ? total(a) : "playing"}</b>`).join(" · ")}</p>` : `<p class="muted">Nobody has played this one yet.</p>`}
       <div class="actions"><button class="btn ghost back" id="back">Back</button></div>
     </section>
-    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">Answer <b>${esc(q.a)}</b></div>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>
       ${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>`;
   backBtns();
   $app.querySelectorAll("[data-mark]").forEach(b => b.onclick = async () => {
@@ -723,7 +725,7 @@ async function flashcards(all, p) {
         ${cat(q.c)}
         <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
         <div class="card-back" id="back" hidden>
-          <div class="ans">Answer <b>${esc(q.a)}</b></div>
+          <div class="ans">${ansHtml(q)}</div>
           <div class="given"><span class="you">${g ? `In the quiz you said <b>${esc(g)}</b>` : "You passed in the quiz"}</span></div>
         </div>
       </div>
