@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215e";
-import { check, norm } from "./grade.js?v=20261215e";
+import { openStore } from "./store.js?v=20261215f";
+import { check, norm } from "./grade.js?v=20261215f";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1310,6 +1310,7 @@ const GAMES = {
   seas: { file: "seas", title: "Seas", ask: "Which sea is this?", blurb: "Name the sea shown in blue." },
   books: { file: "books", title: "Literature", ask: "Which work is this?", blurb: "Great books and plays. Name the work from its year and story." },
   elements: { file: "elements", title: "Elements", ask: "Which element is this?", blurb: "Name the element from its number, discovery and name story." },
+  animals: { file: "animals", title: "Wild animals", ask: "Which animal is this?", blurb: "Name the wild animal from its photo." },
   nhl: { file: "nhl", title: "NHL logos", ask: "Which NHL team's logo is this?", blurb: "Name the ice hockey team from its logo. Lettering is covered up." },
   nfl: { file: "nfl", title: "NFL logos", ask: "Which NFL team's logo is this?", blurb: "Name the American football team from its logo. Lettering is covered up." },
   flags: { file: "flags", title: "Flags", ask: "Whose flag is this?", blurb: "Name the country from its flag." },
