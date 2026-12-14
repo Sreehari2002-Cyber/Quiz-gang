@@ -54,6 +54,12 @@ function localStore() {
       const all = get("appeals", []), ap = all.find(x => x.id === id);
       Object.assign(ap, { status, by, decided: Date.now() }); put("appeals", all);
     },
+    // the moderator marks any answer right or wrong directly (creates the ruling if there was no appeal)
+    async judge(ap) {
+      const all = get("appeals", []), id = `${ap.attempt}-${ap.k}`, old = all.find(x => x.id === id);
+      if (old) Object.assign(old, ap, { decided: Date.now() }); else all.push({ ...ap, id, ts: Date.now(), decided: Date.now() });
+      put("appeals", all);
+    },
   };
 }
 
@@ -141,6 +147,9 @@ async function fireStore() {
     },
     async rule(id, status, by) {
       await fs.updateDoc(fs.doc(db, "appeals", id), { status, by, decided: Date.now() });
+    },
+    async judge(ap) {
+      await fs.setDoc(fs.doc(db, "appeals", `${ap.attempt}-${ap.k}`), { ts: Date.now(), ...ap, decided: Date.now() }, { merge: true });
     },
   };
 }

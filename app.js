@@ -1,7 +1,9 @@
-import { openStore } from "./store.js?v=20261214a";
-import { check } from "./grade.js?v=20261214a";
+import { openStore } from "./store.js?v=20261214b";
+import { check } from "./grade.js?v=20261214b";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
+// the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
+const MOD = "Moderator";
 const PER_QUIZ = 10;
 const SECONDS = 60;
 // Speed scoring: a correct answer within 30 s earns 10 points, then 1 point less for every
@@ -137,7 +139,8 @@ function pick() {
       <p class="lede">A daily voyage through history and geography: ten questions, the same for the whole crew.</p>
     </section>
     <div class="crew">${PLAYERS.map(p => `<button class="crew-btn" data-p="${p}">${mono(p)}<span>${p}</span></button>`).join("")}</div>
-    ${store.shared ? `<p class="fine">Each name is locked with a 4-digit PIN. The first PIN typed for a name becomes its PIN.</p>` : ""}`;
+    ${store.shared ? `<p class="fine">Each name is locked with a 4-digit PIN. The first PIN typed for a name becomes its PIN.</p>` : ""}
+    <p class="fine mod-link"><button class="link" data-p="${MOD}">Moderator sign-in</button></p>`;
   $app.querySelectorAll("[data-p]").forEach(b => b.onclick = () => store.shared ? pinScreen(b.dataset.p) : choose(b.dataset.p));
 }
 const choose = p => { localStorage.setItem("quizgang:me", p); home(); };
@@ -224,6 +227,7 @@ async function home() {
   header();
   const p = me();
   if (!p) return pick();
+  if (p === MOD) return modHome();
   loading();
   let attempts, all, weeks, appeals;
   try {
@@ -449,14 +453,15 @@ const backBtns = () => {
 
 // open appeals from the rest of the crew, for this player to decide
 function judgeList(appeals, p) {
-  const open = appeals.filter(x => x.status === "open" && x.player !== p).sort((x, y) => x.ts - y.ts);
+  // only the moderator judges
+  const open = p === MOD ? appeals.filter(x => x.status === "open").sort((x, y) => x.ts - y.ts) : [];
   const mine = appeals.filter(x => x.player === p).sort((x, y) => y.ts - x.ts).slice(0, 10);
   const mineHtml = mine.length ? `<section class="appeals">
       <h2>Your appeals</h2>
       <ul>${mine.map(x => `<li class="judge"><div class="j-who">${esc(x.label || "")}</div>
         <div class="rev-q">${qtext(x.q)}</div>
         <div class="given"><span class="you">You said <b>${esc(x.given)}</b></span><span class="muted">Answer <b>${esc(x.a)}</b></span></div>
-        <div class="appeal ap-${x.status}">${x.status === "open" ? "Waiting for someone else in the crew to decide" : x.status === "accepted" ? `Accepted by ${esc(x.by)}` : `Rejected by ${esc(x.by)}`}</div></li>`).join("")}</ul>
+        <div class="appeal ap-${x.status}">${x.status === "open" ? "Waiting for the moderator" : x.status === "accepted" ? `Accepted by ${esc(x.by)}` : `Rejected by ${esc(x.by)}`}</div></li>`).join("")}</ul>
     </section>` : "";
   if (!open.length) return mineHtml;
   return mineHtml + `<section class="appeals">
@@ -468,7 +473,7 @@ function judgeList(appeals, p) {
         <div class="ans">Answer <b>${esc(x.a)}</b></div>
         <div class="actions"><button class="btn ghost" data-rule="rejected" data-id="${esc(x.id)}">Reject</button><button class="btn" data-rule="accepted" data-id="${esc(x.id)}">Accept</button></div>
       </li>`).join("")}</ul>
-      <p class="fine">Anyone except the player who appealed can decide. The first decision stands.</p>
+      <p class="fine">Accepting gives the points their answer time earned. You can change a decision later from the quiz's answers.</p>
     </section>`;
 }
 
@@ -485,9 +490,11 @@ async function review(at, qs, list) {
   const apLine = (k, g) => {
     const x = mineAp(k);
     if (x && x.grant) return `<div class="appeal ap-accepted">Marked right by Sreehari</div>`;
+    if (x && x.mod && x.status === "accepted") return `<div class="appeal ap-accepted">Marked right by the moderator</div>`;
+    if (x && x.mod && x.status === "rejected") return `<div class="appeal ap-rejected">Marked wrong by the moderator</div>`;
     if (!canAppeal || !g) return "";
     if (!x) return at.ok[k] ? "" : `<div class="appeal"><button class="btn ghost small" data-appeal="${k}">Appeal: my answer is right</button></div>`;
-    return `<div class="appeal ap-${x.status}">${x.status === "open" ? "Appeal sent, waiting for the crew" : x.status === "accepted" ? `Appeal accepted by ${esc(x.by)}` : `Appeal rejected by ${esc(x.by)}`}</div>`;
+    return `<div class="appeal ap-${x.status}">${x.status === "open" ? "Appeal sent, waiting for the moderator" : x.status === "accepted" ? `Appeal accepted by ${esc(x.by)}` : `Appeal rejected by ${esc(x.by)}`}</div>`;
   };
   $app.innerHTML = `
     <section class="hero">
@@ -511,7 +518,7 @@ async function review(at, qs, list) {
     b.disabled = true;
     try {
       await store.appeal({ attempt: at.id, k, player: at.player, given: at.given[k], q: q.q, a: q.a, label: atLabel(at) });
-      b.parentElement.className = "appeal ap-open"; b.parentElement.textContent = "Appeal sent, waiting for the crew";
+      b.parentElement.className = "appeal ap-open"; b.parentElement.textContent = "Appeal sent, waiting for the moderator";
     } catch (e) {
       b.disabled = false;
       alertBox(e.code === "permission-denied" ? "Appeals aren't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't send the appeal (${e.code || e.message}).`);
@@ -536,6 +543,93 @@ async function reviewDay(d, list, sp) {
     <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">Answer <b>${esc(q.a)}</b></div>`)).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
+}
+
+// ---------- moderator ----------
+async function loadAll() {
+  let [all, weeks, appeals] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => [])]);
+  appeals = grantsFor(appeals);
+  return { all: all.map(a => withAppeals(a, appeals)), raw: all, weeks, appeals };
+}
+async function modHome() {
+  header();
+  loading();
+  let data;
+  try { data = await loadAll(); }
+  catch (e) { $app.innerHTML = `<div class="notice">Can't reach the scoreboard (${esc(e.code || e.message)}).</div>`; return; }
+  const { all, weeks, appeals } = data, d = today();
+  const quizzes = [];
+  for (const w of weeks) if (spState(w) !== "soon") quizzes.push({ sp: w, label: `${SPECIAL} · ${dayDate(w.day)}`, list: all.filter(a => special(a) && a.week === w.week) });
+  for (let k = d; k >= 0 && k > d - 60; k--) quizzes.push({ day: k, label: `Day ${k + 1} · ${dayDate(k)}${k === d ? " (today)" : ""}`, list: all.filter(a => daily(a) && a.day === k) });
+  const order = q => q.sp ? q.sp.day + 0.5 : q.day;
+  quizzes.sort((x, y) => order(y) - order(x));
+  $app.innerHTML = `
+    <section class="hero">
+      <div class="kicker">Moderator</div>
+      <h1>The judge's bench.</h1>
+      <p class="lede">You don't play. Decide appeals, and open any quiz to see everyone's answers and mark one right or wrong.</p>
+    </section>
+    ${judgeList(appeals, MOD) || `<section><h2>Appeals to judge</h2><p class="muted">No appeals waiting.</p></section>`}
+    <section>
+      <h2>Everyone's answers</h2>
+      <ul class="voyages">${quizzes.map((q, i) => {
+        const played = q.list.filter(a => a.cur >= 0).sort((x, y) => total(y) - total(x));
+        return `<li><button class="voyage" data-q="${i}">
+          <span class="v-date"><span class="v-day">${q.sp ? SPECIAL : `Day ${q.day + 1}`}</span>${dayDate(q.sp ? q.sp.day : q.day)}</span>
+          <span class="v-body">${played.length ? played.map(a => `${esc(a.player)} ${a.done ? total(a) : "…"}`).join(" · ") : `<span class="muted">Nobody yet</span>`}</span>
+          <span class="v-go">Answers →</span></button></li>`;
+      }).join("")}</ul>
+    </section>`;
+  $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
+    b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = true);
+    try { await store.rule(b.dataset.id, b.dataset.rule, MOD); modHome(); }
+    catch (e) { alertBox(`Couldn't save that (${e.code || e.message}).`); b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = false); }
+  });
+  $app.querySelectorAll("[data-q]").forEach(b => b.onclick = () => modQuiz(quizzes[+b.dataset.q]));
+}
+async function modQuiz(quiz) {
+  header();
+  loading();
+  const { all, raw, appeals } = await loadAll();
+  const list = all.filter(a => quiz.sp ? special(a) && a.week === quiz.sp.week : daily(a) && a.day === quiz.day)
+    .filter(a => a.cur >= 0).sort((x, y) => PLAYERS.indexOf(x.player) - PLAYERS.indexOf(y.player));
+  const qs = quiz.sp ? await specialQuestions(quiz.sp.week) : await dayQuestions(quiz.day);
+  const rawOf = id => raw.find(a => a.id === id);
+  const ruling = (a, k) => appeals.find(x => x.attempt === a.id && x.k === k);
+  const row = (a, k) => {
+    const g = a.given[k], answered = a.done || k < a.cur, x = ruling(a, k), was = rawOf(a.id).ok[k];
+    let tag = !answered ? `<span class="muted">not answered yet</span>`
+      : a.ok[k] ? `<span class="hit-t">Right · ${a.pts ? a.pts[k] : MAX_PTS} pts</span>` : `<span class="miss-t">${g ? "Wrong" : "No answer"}</span>`;
+    if (x && x.status === "open") tag += ` <span class="ap-open">· appealed</span>`;
+    if (x && x.status === "accepted" && !was) tag += ` <span class="muted">· marked right by ${esc(x.by)}</span>`;
+    // mark a wrong answer right, or undo that; answers the grader itself marked right stay right
+    const btn = !a.done || was || (x && x.grant) ? ""
+      : a.ok[k] ? `<button class="link" data-mark="rejected" data-a="${esc(a.id)}" data-k="${k}">Undo</button>`
+      : g ? `<button class="btn ghost small" data-mark="accepted" data-a="${esc(a.id)}" data-k="${k}">Mark right</button>` : "";
+    return `<li class="mod-row"><span class="mod-p">${esc(a.player)}</span><span class="mod-g">${g ? esc(g) : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${btn}</span></li>`;
+  };
+  $app.innerHTML = `
+    <section class="hero">
+      <div class="kicker">Moderator · ${esc(quiz.label)}</div>
+      <h1>Everyone's answers</h1>
+      ${list.length ? `<p class="fine">${list.map(a => `${esc(a.player)} <b>${a.done ? total(a) : "playing"}</b>`).join(" · ")}</p>` : `<p class="muted">Nobody has played this one yet.</p>`}
+      <div class="actions"><button class="btn ghost back" id="back">Back</button></div>
+    </section>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">Answer <b>${esc(q.a)}</b></div>
+      ${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>`;
+  backBtns();
+  $app.querySelectorAll("[data-mark]").forEach(b => b.onclick = async () => {
+    const a = list.find(x => x.id === b.dataset.a), k = +b.dataset.k, q = qs[k];
+    b.disabled = true;
+    try {
+      await store.judge({ attempt: a.id, k, player: a.player, given: a.given[k], q: q.q, a: q.a, label: quiz.label,
+        status: b.dataset.mark, by: MOD, mod: true });
+      modQuiz(quiz);
+    } catch (e) {
+      b.disabled = false;
+      alertBox(e.code === "permission-denied" ? "The new Firestore rules aren't published yet." : `Couldn't save that (${e.code || e.message}).`);
+    }
+  });
 }
 
 // ---------- flashcards: every missed question becomes a card, reviewed Anki-style ----------
@@ -671,7 +765,7 @@ async function flashcards(all, p) {
   // with Firebase, the signed-in account decides who you are (a saved name alone isn't enough)
   if (store.shared) {
     const who = await store.auth.ready();
-    const p = who && PLAYERS.find(x => x.toLowerCase() === who);
+    const p = who && [...PLAYERS, MOD].find(x => x.toLowerCase() === who);
     if (p) localStorage.setItem("quizgang:me", p); else localStorage.removeItem("quizgang:me");
   }
   me() ? home() : pick();

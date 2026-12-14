@@ -8,11 +8,6 @@ service cloud.firestore {
     function signedInAs(p) {
       return request.auth != null && request.auth.token.email == p.lower() + '@quizgang.example.com';
     }
-    // any of the six signed-in players
-    function anyPlayer() {
-      return request.auth != null && request.auth.token.email in ['vahid@quizgang.example.com', 'jameer@quizgang.example.com',
-        'akhil@quizgang.example.com', 'ameen@quizgang.example.com', 'nadeem@quizgang.example.com', 'sreehari@quizgang.example.com'];
-    }
     match /players/{player} {
       allow read: if true;
       allow write: if false;
@@ -26,14 +21,18 @@ service cloud.firestore {
         && request.resource.data.start == resource.data.start;
       allow delete: if false;
     }
-    // an appeal is opened by the player who answered; anyone else in the crew decides it
+    // an appeal is opened by the player who answered; the Moderator decides it
     match /appeals/{id} {
       allow read: if true;
       allow create: if isPlayer(request.resource.data.player) && signedInAs(request.resource.data.player)
         && request.resource.data.status == 'open';
-      allow update: if resource.data.status == 'open' && anyPlayer() && !signedInAs(resource.data.player)
-        && request.resource.data.status in ['accepted', 'rejected'] && signedInAs(request.resource.data.by)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'decided']);
+      // only the Moderator account decides: accept or reject appeals, or mark any answer right or wrong
+      allow create: if signedInAs('Moderator') && request.resource.data.by == 'Moderator'
+        && request.resource.data.status in ['accepted', 'rejected'];
+      allow update: if signedInAs('Moderator') && request.resource.data.by == 'Moderator'
+        && request.resource.data.status in ['accepted', 'rejected']
+        && request.resource.data.player == resource.data.player && request.resource.data.attempt == resource.data.attempt
+        && request.resource.data.k == resource.data.k;
       allow delete: if false;
     }
   }

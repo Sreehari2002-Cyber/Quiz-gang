@@ -220,6 +220,14 @@ h2 {
 .judge { padding: 16px 0 18px; border-bottom: 1px solid var(--rule); }
 .judge .actions { margin-top: 12px; }
 .j-who { font-size: 14px; color: var(--ink-2); }
+.mod-link { text-align: center; margin-top: 28px; }
+.mod-rows { list-style: none; padding: 0; margin: 12px 0 0; border-top: 1px solid var(--rule); }
+.mod-row { display: grid; grid-template-columns: 78px 1fr; gap: 2px 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--rule-2); font-size: 15px; }
+.mod-p { font-weight: 700; grid-row: span 3; }
+.mod-g { word-break: break-word; }
+.mod-t { font-size: 13px; }
+.mod-b { grid-column: 2; }
+.mod-b:empty { display: none; }
 .ledger .u { color: var(--brass); font-weight: 600; }
 .rev .pics { margin: 0 0 12px; } .rev .pics img { max-height: 240px; }
 .given { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; margin-bottom: 4px; }
