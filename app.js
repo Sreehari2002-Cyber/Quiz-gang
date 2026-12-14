@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214f";
-import { check } from "./grade.js?v=20261214f";
+import { openStore } from "./store.js?v=20261214g";
+import { check } from "./grade.js?v=20261214g";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -336,7 +336,7 @@ async function home() {
     <section>
       <h2>This week · ${dayDate(weekFirst(wk))} to ${dayDate(weekLast(wk))}</h2>
       ${ledger(weekRows, deco)}
-      <p class="fine">Resets every Monday at 9:00 AM.${champ ? ` Last week's champion: 👑 <b>${esc(champ.p)}</b> with ${champ.sum} points.` : ""}</p>
+      <p class="fine">Runs Sunday to Saturday and resets every Sunday at 9:00 AM.${champ ? ` Last week's champion: 👑 <b>${esc(champ.p)}</b> with ${champ.sum} points.` : ""}</p>
     </section>
 
     <section>
@@ -589,9 +589,9 @@ function bestStreak(attempts, p) {
   return best;
 }
 const fire = n => n >= 2 ? ` <span class="fire" title="${n} days in a row">🔥${n}</span>` : "";
-// weeks run Monday to Sunday (each day starting 9:00 AM); week 1 is Mon 14 Dec to Sun 20 Dec 2026, day 0 (Sun 13 Dec) is week 0
-const weekOf = d => Math.floor((d + 6) / 7);
-const weekFirst = w => Math.max(0, 7 * w - 6), weekLast = w => 7 * w;
+// weeks run Sunday to Saturday (each day starting 9:00 AM); week 0 is Sun 13 Dec to Sat 19 Dec 2026
+const weekOf = d => Math.floor(d / 7);
+const weekFirst = w => 7 * w, weekLast = w => 7 * w + 6;
 function shareText(at, attempts) {
   const sq = at.ok.map((o, k) => o ? (at.pts && at.pts[k] < MAX_PTS ? "🟨" : "🟩") : at.given[k] ? "🟥" : "⬜");
   const lines = [];
