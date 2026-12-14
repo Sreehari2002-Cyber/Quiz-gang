@@ -377,3 +377,4 @@ textarea.hin { resize: vertical; }
 .film-g { margin-top: 8px; color: var(--ink-2); font-size: 14px; letter-spacing: .02em; }
 .film-p { margin: 14px auto 0; max-width: 32em; font-size: 16px; line-height: 1.45; color: var(--ink-2); }
 .film-c { margin-top: 12px; font-size: 14px; color: var(--ink-2); }
+.oscars { margin: 6px 0 4px; padding-left: 18px; color: var(--ink-2); font-size: 15px; line-height: 1.45; } .oscars b { color: var(--ink); font-weight: 600; }

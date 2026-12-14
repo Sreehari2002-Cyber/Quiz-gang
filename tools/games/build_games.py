@@ -210,15 +210,35 @@ OSCAR_TITLE = {"Star Wars: Episode V - The Empire Strikes Back": "The Empire Str
     "Il conformista": "The Conformist", "Kagemusha": "Kagemusha (The Shadow Warrior)", "Le scaphandre et le papillon": "The Diving Bell and the Butterfly",
     "Mandariinid": "Tangerines", "Relatos salvajes": "Wild Tales", "Smultronstället": "Wild Strawberries", "Höstsonaten": "Autumn Sonata",
     "Cidade de Deus": "City of God", "Kimi no na wa.": "Your Name", "Tonari no Totoro": "My Neighbor Totoro", "Pink Floyd: The Wall": "The Wall"}
+AWARD = {"ACTOR IN A LEADING ROLE": "Best Actor", "ACTRESS IN A LEADING ROLE": "Best Actress", "ACTOR IN A SUPPORTING ROLE": "Best Supporting Actor",
+    "ACTRESS IN A SUPPORTING ROLE": "Best Supporting Actress", "DIRECTING": "Best Director", "BEST PICTURE": "Best Picture",
+    "WRITING (Original Screenplay)": "Best Original Screenplay", "WRITING (Adapted Screenplay)": "Best Adapted Screenplay",
+    "INTERNATIONAL FEATURE FILM": "Best International Feature", "MUSIC (Original Score)": "Best Original Score", "MUSIC (Original Song)": "Best Original Song",
+    "ANIMATED FEATURE FILM": "Best Animated Feature", "ART DIRECTION": "Best Production Design"}
+NO_NAME = {"BEST PICTURE", "INTERNATIONAL FEATURE FILM", "ANIMATED FEATURE FILM", "SPECIAL ACHIEVEMENT AWARD", "SPECIAL AWARD", "HONORARY AWARD"}
+def award_label(r):
+    c = r["canon_category"]
+    lab = AWARD.get(c) or ("Best " + re.sub(r"\s*\((.*)\)", r" (\1)", c.title()).replace(" And ", " and "))
+    special = c.startswith(("SPECIAL", "HONORARY"))
+    if special: lab = re.sub(r"\s*\((.*)\)", r" (\1)", c.title())
+    nm = r["name"].replace("/", ", ").strip()
+    if c in NO_NAME or special or not nm: return lab
+    if len(nm) > 90: nm = nm[:88].rsplit(",", 1)[0] + " and others"
+    return f"{lab}: {nm}"
 osc = {}
 for r in csv.DictReader(open(os.path.join(SRC, "oscar.csv"), encoding="utf-8")):
     if not r["film"]: continue
-    e = osc.setdefault((nz(r["film"]), int(r["year_film"])), [0, 0]); e[0] += 1; e[1] += r["winner"] == "True"
+    e = osc.setdefault((nz(r["film"]), int(r["year_film"])), [0, 0, []]); e[0] += 1
+    if r["winner"] == "True":
+        e[1] += 1; e[2].append(award_label(r))
 miss = 0
 for f in films:
     t = nz(OSCAR_TITLE.get(f["n"], f["n"])); spread = (0, -1, 1, -2, 2) if f["n"] in OSCAR_TITLE else (0, -1, 1)
     hit = next((osc[(t, f["y"] + dy)] for dy in spread if (t, f["y"] + dy) in osc), None)
     f["o"] = hit[1] if hit else 0; f["on"] = hit[0] if hit else 0
+    ORDER = ["Best Picture", "Best Director", "Best Actor", "Best Actress", "Best Supporting Actor", "Best Supporting Actress", "Best Original Screenplay", "Best Adapted Screenplay"]
+    rank = lambda w: next((i for i, o in enumerate(ORDER) if w == o or w.startswith(o + ":")), 99)
+    if hit and hit[2]: f["ow"] = sorted(hit[2], key=rank)
 print("films with Oscar wins", sum(1 for f in films if f["o"]))
 json.dump({"items": films}, open(os.path.join(OUT, "films.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 print("films", len(films), films[-1])
