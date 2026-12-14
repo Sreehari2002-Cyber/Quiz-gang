@@ -1,21 +1,24 @@
 name: Game images
 # Run by hand (Actions > Game images > Run workflow). Downloads the pictures for the
-# Wild animals and team logo games from Wikipedia and commits them.
+# Wild animals and team logo games from Wikipedia and commits whatever it got;
+# run it again to fill in anything that was skipped (files already saved are kept).
 on: workflow_dispatch
 permissions:
   contents: write
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
       - run: pip install pillow
-      - run: python3 tools/games/build_animals.py
-      - run: python3 tools/games/fetch_logos.py
-      - run: |
+      - run: timeout 40m python3 tools/games/fetch_logos.py || true
+      - run: timeout 120m python3 tools/games/build_animals.py || true
+      - if: always()
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898599+github-actions[bot]@users.noreply.github.com"
-          git add data/games/animals data/games/animals.json data/games/logos
+          git add -A data/games/animals data/games/logos
+          [ -f data/games/animals.json ] && git add data/games/animals.json
           git commit -m "Game images from Wikipedia" || echo "nothing new"
           git pull --rebase origin main && git push origin HEAD:main

@@ -75,6 +75,7 @@ for title, name, alts, trivia in rows:
                       "cr": (strip(md.get("Artist", {}).get("value", "")) or "Wikimedia Commons") + ", " + lic,
                       "src": "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(fn.replace(" ", "_"))})
         print("ok", name, lic, flush=True)
+        json.dump({"items": items}, open("data/games/animals.json", "w"), ensure_ascii=False, separators=(",", ":"))
     except Exception as e:
         print("FAIL", title, e, flush=True)
 json.dump({"items": items}, open("data/games/animals.json", "w"), ensure_ascii=False, separators=(",", ":"))
