@@ -1,0 +1,28 @@
+name: Daily emails
+on:
+  schedule:
+    - cron: "30 3 * * *"    # 9:00 AM IST: quiz is live
+    - cron: "30 4 * * *"    # 10:00 AM IST: scores and top 3 of the quiz that closed at 9 AM
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "live or results"
+        default: results
+permissions:
+  contents: read
+jobs:
+  mail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          PLAYER_EMAILS: ${{ secrets.PLAYER_EMAILS }}
+        run: |
+          MODE="${{ github.event.inputs.mode }}"
+          if [ -z "$MODE" ]; then
+            if [ "${{ github.event.schedule }}" = "30 3 * * *" ]; then MODE=live; else MODE=results; fi
+          fi
+          python3 tools/mail/daily_mail.py "$MODE"
