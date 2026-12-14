@@ -31,6 +31,10 @@ service cloud.firestore {
       allow delete: if signedInAs(resource.data.host);
       allow update: if false;
     }
+    // flashcard progress: each player reads and writes only their own
+    match /cards/{player} {
+      allow read, write: if isPlayer(player) && signedInAs(player);
+    }
     match /players/{player} {
       allow read: if true;
       allow write: if false;

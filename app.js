@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214o";
-import { check } from "./grade.js?v=20261214o";
+import { openStore } from "./store.js?v=20261214p";
+import { check } from "./grade.js?v=20261214p";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -283,7 +283,7 @@ async function home() {
   loading();
   let attempts, all, weeks, appeals, hosted;
   try {
-    ({ all, weeks, appeals, hosted } = await loadAll());
+    [{ all, weeks, appeals, hosted }] = await Promise.all([loadAll(), syncSrs(p)]);
     attempts = all.filter(daily);
   }
   catch (e) {
@@ -1110,11 +1110,33 @@ async function modQuiz(quiz) {
 
 // ---------- flashcards: every missed question becomes a card, reviewed Anki-style ----------
 // Spaced repetition (SM-2, like Anki): Again / Hard / Good / Easy set when the card comes back.
-// Card state is kept on this device: magellan:srs:<player> = { "<attempt id>:<k>": { due, ivl, ease, reps } }
+// Card state: magellan:srs:<player> = { "<attempt id>:<k>": { due, ivl, ease, reps, t } } on this device,
+// mirrored to Firestore cards/{player} so phone and computer agree. t = when the card was last rated; newest wins.
 const DAY = 86400000, MIN = 60000;
 const srsKey = p => `magellan:srs:${p}`;
 const loadSrs = p => JSON.parse(localStorage.getItem(srsKey(p)) || "{}");
-const saveSrs = (p, st) => localStorage.setItem(srsKey(p), JSON.stringify(st));
+let srsPush = Promise.resolve();
+const saveSrs = (p, st) => {
+  localStorage.setItem(srsKey(p), JSON.stringify(st));
+  srsPush = srsPush.then(() => store.saveCards(p, st)).catch(() => {});
+};
+// merge this device's cards with the saved copy, keeping whichever rating is newer for each card
+async function syncSrs(p) {
+  if (!p || p === MOD) return;
+  let remote;
+  try { await srsPush; remote = await store.getCards(p); } catch (e) { return; }
+  if (!remote) return;
+  const local = loadSrs(p);
+  for (const id of oldRemoved(p)) if (!local[id]) local[id] = { removed: true, due: Infinity, t: 0 };
+  const out = { ...remote };
+  let changed = false;
+  for (const [id, c] of Object.entries(local)) {
+    const r = remote[id];
+    if (!r || (c.t || 0) > (r.t || 0)) { out[id] = c; if (JSON.stringify(r) !== JSON.stringify(c)) changed = true; }
+  }
+  localStorage.setItem(srsKey(p), JSON.stringify(out));
+  if (changed) { try { await store.saveCards(p, out); } catch (e) {} }
+}
 // cards removed with the older "Got it, remove" button stay removed
 const oldRemoved = p => new Set(JSON.parse(localStorage.getItem(`magellan:cards-removed:${p}`) || "[]"));
 // finished quizzes only, so nobody gets cards for a set they're still playing
@@ -1169,6 +1191,7 @@ function cardsBox(all, p) {
 async function flashcards(all, p) {
   header();
   loading("Shuffling the deck…");
+  await syncSrs(p);
   const queue = missed(all, p).filter(c => isDue(c));
   // cards seen before first (oldest due), then new ones shuffled
   const seen = queue.filter(c => c.s).sort((x, y) => x.s.due - y.s.due), fresh = queue.filter(c => !c.s);
@@ -1217,14 +1240,14 @@ async function flashcards(all, p) {
     document.getElementById("flip").onclick = flip;
     $app.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
       const n = schedule(s, b.dataset.g);
-      st[c.id] = { due: n.due, ivl: n.ivl, ease: n.ease, reps: n.reps };
+      st[c.id] = { due: n.due, ivl: n.ivl, ease: n.ease, reps: n.reps, t: Date.now() };
       saveSrs(p, st);
       q0.shift(); done++;
       if (n.lapse) q0.push({ ...c, s: st[c.id] });   // "Again" comes back later in this session
       show();
     });
     document.getElementById("rm").onclick = () => {
-      st[c.id] = { ...(st[c.id] || {}), removed: true, due: Infinity };
+      st[c.id] = { ...(st[c.id] || {}), removed: true, due: Infinity, t: Date.now() };
       saveSrs(p, st); q0.shift(); done++; show();
     };
   };
