@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214z";
-import { check, norm } from "./grade.js?v=20261214z";
+import { openStore } from "./store.js?v=20261215a";
+import { check, norm } from "./grade.js?v=20261215a";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -139,6 +139,7 @@ function alertBox(msg) {
   const d = document.createElement("div"); d.className = "notice"; d.textContent = msg; $app.prepend(d);
 }
 function header() {
+  document.body.dataset.page = "";
   const p = me();
   $who.innerHTML = p ? `<span class="who-name">${esc(p)}</span><button class="link" id="sw">Switch</button>` : "";
   const lb = document.getElementById("lb");
@@ -349,7 +350,28 @@ async function home() {
     </section>` : "";
   const past = [];
   for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
-  $app.innerHTML = `${spHero}
+  const appealsHtml = judgeList(appeals, p);
+  const deck = missed(all, p), dueN = deck.filter(c => isDue(c)).length;
+  const openAppeals = appeals.filter(x => x.player === p && x.status === "open").length;
+  const hostedOpen = hosted.filter(h => hostedState(h) === "open" && h.host !== p && !all.some(a => a.mode === "hosted" && a.hid === h.id && a.player === p && a.done)).length;
+  const spLive = live && spState(live) === "open" && p !== SETTER && !(spOf(live).find(a => a.player === p) || {}).done;
+  const PANES = [
+    ["daily", "Daily quiz", done ? "" : haveSet ? "1" : ""],
+    ["pv", SPECIAL, spLive ? "1" : ""],
+    ["games", "Games", ""],
+    ["host", "Host a quiz", hostedOpen ? String(hostedOpen) : ""],
+    ["cards", "Flashcards", dueN ? String(dueN) : ""],
+    ["appeals", "Appeals", openAppeals ? String(openAppeals) : ""],
+    ["log", "Today's log", ""],
+    ["past", "Past voyages", ""],
+  ];
+  let pane = sessionStorage.getItem("magellan:pane") || "daily";
+  if (!PANES.some(x => x[0] === pane)) pane = "daily";
+  document.body.dataset.page = "home";
+  $app.innerHTML = `<div class="homegrid">
+    <nav class="hometabs" role="tablist" aria-label="Sections">${PANES.map(([k, label, badge]) => `<button class="htab t-${k}" role="tab" data-pane="${k}" aria-selected="${k === pane}"><span>${esc(label)}</span>${badge ? `<i class="hbadge">${badge}</i>` : ""}</button>`).join("")}</nav>
+    <div class="panes">
+    <div class="pane t-daily" data-p="daily">
     <section class="hero">
       <div class="kicker">${dayLabel(d)}</div>
       ${hero}
@@ -360,19 +382,21 @@ async function home() {
       </ul>
       <p class="fine">Next set in <b>${untilNext()}</b>, at 9:00 AM.${store.shared ? "" : ` <span class="err">Test mode: scores stay on this device.</span>`}</p>
     </section>
-
-    ${judgeList(appeals, p)}
-    ${hostedBox(all, hosted, p)}
-    ${cardsBox(all, p)}
-    ${gamesBox()}
+    ${installBox()}
+    </div>
+    <div class="pane t-pv" data-p="pv">${spHero || `<section class="hero"><div class="kicker">Sunday special</div><h1 class="special-t">${SPECIAL}</h1><p class="lede">The next one opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM.</p></section>`}${spTable}</div>
+    <div class="pane t-games" data-p="games">${gamesBox()}</div>
+    <div class="pane t-host" data-p="host">${hostedBox(all, hosted, p)}</div>
+    <div class="pane t-cards" data-p="cards">${cardsBox(all, p)}</div>
+    <div class="pane t-appeals" data-p="appeals">${appealsHtml || `<section><h2>Your appeals</h2><p class="muted">No appeals yet. After a quiz, tap "Appeal" on any answer you think was marked wrong, and the Moderator will decide.</p></section>`}</div>
+    <div class="pane t-log" data-p="log">
     <section>
       <h2>Today's log</h2>
       ${played(todays).length ? `<ol class="log">${played(todays).map(a => `<li class="${a.player === p ? "me" : ""}"><span>${esc(a.player)}</span><span class="num">${a.done ? total(a) : `<span class="muted">sailing…</span>`}</span></li>`).join("")}</ol>`
         : `<p class="muted">Nobody has played today's set yet.</p>`}
     </section>
-
-    ${spTable}
-
+    </div>
+    <div class="pane t-past" data-p="past">
     <section>
       <h2>Past voyages</h2>
       ${past.length ? `<ul class="voyages">${past.map(k => {
@@ -384,7 +408,16 @@ async function home() {
           <span class="v-go">Review →</span></button></li>`;
       }).join("")}</ul>` : `<p class="muted">The first set is today. From tomorrow, every finished set appears here with its answers, even if you missed it.</p>`}
     </section>
-    ${installBox()}`;
+    </div>
+    </div></div>`;
+  const showPane = k => {
+    sessionStorage.setItem("magellan:pane", k);
+    $app.querySelectorAll(".htab").forEach(b => b.setAttribute("aria-selected", b.dataset.pane === k));
+    $app.querySelectorAll(".pane").forEach(x => x.hidden = x.dataset.p !== k);
+    const t = $app.querySelector(`.htab[data-pane="${k}"]`); if (t && t.scrollIntoView) t.scrollIntoView({ block: "nearest", inline: "center" });
+  };
+  $app.querySelectorAll(".htab").forEach(b => b.onclick = () => { showPane(b.dataset.pane); window.scrollTo(0, 0); });
+  showPane(pane);
   const go = document.getElementById("go"), re = document.getElementById("resume"), mn = document.getElementById("mine");
   if (go) go.onclick = async () => {
     go.disabled = true;

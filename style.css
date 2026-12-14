@@ -389,3 +389,55 @@ textarea.hin { resize: vertical; }
 .el-f { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; text-align: left; margin: 20px 0 0; font-size: 16px; line-height: 1.4; }
 .el-f dt { color: var(--ink-2); font-size: 14px; padding-top: 1px; } .el-f dd { margin: 0; }
 .film-t.small { font-size: 26px; }
+
+/* ---------- home tabs (user asked 14 Dec): one light colour per section ---------- */
+.t-daily { --tc: #2f6fd6; --tb: #eaf1fd; }
+.t-pv { --tc: #c4612c; --tb: #fdf0e7; }
+.t-games { --tc: #23865a; --tb: #e8f6ee; }
+.t-host { --tc: #7a4cc2; --tb: #f2ecfb; }
+.t-cards { --tc: #a77a07; --tb: #fdf6dc; }
+.t-appeals { --tc: #c2416b; --tb: #fcebf1; }
+.t-log { --tc: #1c8584; --tb: #e5f5f4; }
+.t-past { --tc: #6b6457; --tb: #f1efea; }
+[data-theme="dark"] .t-daily { --tc: #8db4f5; --tb: rgba(80, 130, 230, .14); }
+[data-theme="dark"] .t-pv { --tc: #f0a479; --tb: rgba(230, 130, 70, .14); }
+[data-theme="dark"] .t-games { --tc: #6fd3a2; --tb: rgba(60, 180, 120, .14); }
+[data-theme="dark"] .t-host { --tc: #bfa0f0; --tb: rgba(150, 100, 230, .15); }
+[data-theme="dark"] .t-cards { --tc: #f0cd6b; --tb: rgba(220, 180, 60, .13); }
+[data-theme="dark"] .t-appeals { --tc: #f294b3; --tb: rgba(230, 90, 140, .14); }
+[data-theme="dark"] .t-log { --tc: #6fd6d4; --tb: rgba(40, 180, 175, .13); }
+[data-theme="dark"] .t-past { --tc: #c9c1b2; --tb: rgba(200, 190, 170, .11); }
+
+.homegrid { margin-top: 14px; }
+.hometabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px 12px; margin: 0 -20px; padding-left: 20px; padding-right: 20px;
+  position: sticky; top: 66px; z-index: 4; background: var(--paper); }
+.hometabs::-webkit-scrollbar { display: none; }
+.htab { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 999px; border: 1px solid transparent;
+  background: var(--tb); color: var(--tc); font: 600 15px/1.2 var(--sans); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+.htab:hover { box-shadow: inset 0 0 0 1px var(--tc); }
+.htab[aria-selected="true"] { background: var(--tc); color: #fff; }
+[data-theme="dark"] .htab[aria-selected="true"] { color: #111; }
+.hbadge { font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center;
+  font-size: 12px; font-weight: 700; background: var(--tc); color: #fff; }
+.htab[aria-selected="true"] .hbadge { background: #fff; color: var(--tc); }
+[data-theme="dark"] .hbadge { color: #111; }
+.pane { border-top: 3px solid var(--tc); background: linear-gradient(var(--tb), transparent 260px); border-radius: 14px 14px 0 0; padding: 4px 22px 8px; }
+.pane > section:first-child, .pane > .hero:first-child { margin-top: 0; }
+.pane .hero { padding-top: 26px; }
+.pane h2 { color: var(--tc); }
+.pane .hero.special { margin-top: 26px; }
+
+/* computers: tabs become a sidebar, the page uses the width and the type is larger */
+@media (min-width: 980px) {
+  body { zoom: 1.12; }
+  body[data-page="home"] main { max-width: 1180px; }
+  body[data-page="home"] .top { padding-left: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); padding-right: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); }
+  .homegrid { display: grid; grid-template-columns: 230px 1fr; gap: 32px; align-items: start; margin-top: 28px; }
+  .hometabs { flex-direction: column; gap: 6px; overflow: visible; margin: 0; padding: 0; top: 90px; background: transparent; }
+  .htab { justify-content: space-between; border-radius: 12px; padding: 13px 16px; font-size: 16px; white-space: normal; text-align: left; }
+  .pane { padding: 6px 36px 12px; min-height: 60vh; }
+  .pane .games { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) { .pane { padding: 2px 14px 8px; margin: 0 -6px; } .hometabs { top: 62px; } }
+.pane > section:first-child:not(.hero) { padding-top: 26px; }
+[data-theme="dark"] .htab[aria-selected="true"] .hbadge { background: #111; color: var(--tc); }
