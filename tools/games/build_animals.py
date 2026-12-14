@@ -61,9 +61,8 @@ for title, name, alts, trivia in rows:
         dest = f"{OUT}/{slug}.webp"
         if not os.path.exists(dest):
             # resized thumbnails are rate-limited for scripts, so take the original file and shrink it here
-            u = info["url"]
-            base = u.rsplit("/", 1)[1]
-            thumb = u.replace("/commons/", "/commons/thumb/", 1) + f"/500px-{base}" + (".png" if base.lower().endswith((".svg", ".tif", ".tiff")) else "")
+            # only Wikimedia's standard thumbnail widths are served (960 is one); the API gives that URL
+            thumb = (info.get("thumburl") or info["url"]).replace("://thumb.wikimedia.org/", "://upload.wikimedia.org/").split("?")[0]
             im = Image.open(io.BytesIO(get(thumb)))
             im.draft("RGB", (1280, 1280))
             im = im.convert("RGB")
