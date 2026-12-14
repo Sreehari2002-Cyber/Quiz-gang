@@ -388,3 +388,4 @@ textarea.hin { resize: vertical; }
 .el-z { font-size: 56px; font-weight: 700; line-height: 1; } .el-l { color: var(--ink-2); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin-top: 6px; }
 .el-f { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; text-align: left; margin: 20px 0 0; font-size: 16px; line-height: 1.4; }
 .el-f dt { color: var(--ink-2); font-size: 14px; padding-top: 1px; } .el-f dd { margin: 0; }
+.film-t.small { font-size: 26px; }
