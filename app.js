@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214v";
-import { check, norm } from "./grade.js?v=20261214v";
+import { openStore } from "./store.js?v=20261214w";
+import { check, norm } from "./grade.js?v=20261214w";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1271,7 +1271,9 @@ function gamesBox() {
   return `<section>
       <h2>Games</h2>
       <p class="lede small">Practice as much as you like. No timer, no leaderboard.</p>
-      <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game-btn" data-game="${k}"><b>${esc(g.title)}</b><span>${esc(g.blurb)}</span>${gameBest(k) ? `<span class="fine">Best streak ${gameBest(k)}</span>` : ""}</button>`).join("")}</div>
+      <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game-btn" data-game="${k}">
+        <span class="gb-text"><b>${esc(g.title)}</b><span>${esc(g.blurb)}</span></span>
+        <span class="gb-best">${gameBest(k) ? `Best <b>${gameBest(k)}</b>` : ""}</span><span class="gb-go">→</span></button>`).join("")}</div>
     </section>`;
 }
 // a shuffled deck per game, kept on this device, so nothing repeats until you've seen every one

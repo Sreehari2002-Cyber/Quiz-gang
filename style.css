@@ -355,10 +355,16 @@ textarea.hin { resize: vertical; }
 @media (max-width: 520px) { .hwhen { grid-template-columns: 1fr; } .hq { flex-direction: column; align-items: flex-start; } .hq > div:last-child { text-align: left; } }
 
 /* practice games */
-.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.game-btn { display: grid; gap: 4px; text-align: left; padding: 14px; border: 1px solid rgba(127,127,127,.3); border-radius: 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.game-btn b { font-size: 17px; } .game-btn span { color: var(--ink-2); font-size: 14px; }
-.game-btn:hover { border-color: var(--ink); }
+.games { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid rgba(127,127,127,.25); border-radius: 12px; overflow: hidden; }
+.game-btn { display: flex; align-items: center; gap: 14px; text-align: left; padding: 16px 18px; border: 0; border-bottom: 1px solid rgba(127,127,127,.18); background: transparent; color: inherit; font: inherit; cursor: pointer; min-height: 76px; }
+.game-btn:nth-child(odd) { border-right: 1px solid rgba(127,127,127,.18); }
+.game-btn:nth-last-child(-n+2):nth-child(odd), .game-btn:last-child { border-bottom: 0; }
+.game-btn:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
+.gb-text { flex: 1; display: grid; gap: 3px; } .gb-text b { font-size: 17px; } .gb-text span { color: var(--ink-2); font-size: 14px; line-height: 1.35; }
+.gb-best { color: var(--ink-2); font-size: 13px; white-space: nowrap; } .gb-best b { color: var(--ink); }
+.gb-go { color: var(--ink-3); font-size: 18px; transition: transform .15s; }
+.game-btn:hover { background: rgba(127,127,127,.06); } .game-btn:hover .gb-go { transform: translateX(3px); color: var(--ink); }
+@media (max-width: 640px) { .games { grid-template-columns: 1fr; } .game-btn:nth-child(odd) { border-right: 0; } .game-btn { border-bottom: 1px solid rgba(127,127,127,.18) !important; } .game-btn:last-child { border-bottom: 0 !important; } }
 .gscore { margin: 4px 0 14px; }
 .gmap { display: block; width: 100%; max-height: 52vh; margin: 14px auto; border-radius: 12px; }
 .gmap.shape { max-width: 340px; } .gmap.shape path { fill: var(--ink); }
