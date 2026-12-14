@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214h";
-import { check } from "./grade.js?v=20261214h";
+import { openStore } from "./store.js?v=20261214i";
+import { check } from "./grade.js?v=20261214i";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -226,6 +226,26 @@ function stats(attempts, players = PLAYERS) {
   return Object.values(by).sort((x, y) => (y.n > 0) - (x.n > 0) || y.sum - x.sum || y.u - x.u);
 }
 
+// a leaderboard table: rank, name (tap for stats), quizzes played, distinctive answers, total points
+const ledgerTable = (rs, p, dec = () => "") => `<table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>${dec(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
+      </table>`;
+// winners of every finished week (Sunday to Saturday, daily sets only); equal top points share the win
+function weekWinners(attempts, d) {
+  const out = [];
+  for (let w = 0; w < weekOf(d); w++) {
+    const rs = stats(attempts.filter(a => weekOf(a.day) === w && a.cur >= 0));
+    if (!rs.length || !rs[0].n) continue;
+    out.push({ w, pts: rs[0].sum, names: rs.filter(r => r.n && r.sum === rs[0].sum).map(r => r.p) });
+  }
+  return out;
+}
+const crownFor = (attempts, d) => {
+  const last = weekWinners(attempts, d).find(x => x.w === weekOf(d) - 1);
+  return last ? last.names : [];
+};
+
 async function home() {
   header();
   const p = me();
@@ -250,7 +270,6 @@ async function home() {
   const todays = byDay.get(d) || [];
   const mineToday = todays.find(a => a.player === p);
   const haveSet = dayIds(d).length === PER_QUIZ;
-  const rows = [];   // filled below, once the Paisa Vasooli weeks are known
   const played = list => list.filter(a => a.cur >= 0).sort((x, y) => total(y) - total(x));
   const done = mineToday && mineToday.done;
 
@@ -268,18 +287,10 @@ async function home() {
   const live = weeks.filter(w => spState(w) !== "closed").sort((x, y) => x.day - y.day)[0];
   const closed = weeks.filter(w => spState(w) === "closed").sort((x, y) => y.day - x.day);
   // unfinished quizzes still being played don't count yet
-  rows.push(...stats(attempts.filter(a => a.done || a.day < d)));
-  const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
   // weekly table and last week's champion (daily sets only)
   const wk = weekOf(d);
   const weekRows = stats(attempts.filter(a => weekOf(a.day) === wk && (a.done || a.day < d)));
-  const lastWeek = wk > 0 ? stats(attempts.filter(a => weekOf(a.day) === wk - 1)) : [];
-  const champ = lastWeek.length && lastWeek[0].n ? lastWeek[0] : null;
-  const deco = name => (champ && champ.p === name ? ` <span class="crown" title="Last week's champion">👑</span>` : "") + fire(streak(attempts, name, d));
-  const ledger = (rs, dec = () => "") => `<table class="ledger">
-        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
-        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>${dec(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
-      </table>`;
+  const champs = crownFor(attempts, d);
   let spHero = "";
   if (live) {
     const mine = spOf(live).find(a => a.player === p), st = spState(live);
@@ -297,11 +308,9 @@ async function home() {
       ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}
     </section>`;
   }
-  const spTable = weeks.length ? `
+  const spTable = closed.length ? `
     <section class="special-table">
-      <h2>${SPECIAL} table</h2>
-      ${ledger(spRows)}
-      <p class="fine">Sunday specials only, ranked by total points, with their own <b>D</b> (distinctive answers).</p>
+      <h2>Past ${SPECIAL}</h2>
       ${closed.length ? `<ul class="voyages">${closed.map(w => {
         const list = spOf(w), mine = list.find(a => a.player === p);
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
@@ -333,17 +342,10 @@ async function home() {
         : `<p class="muted">Nobody has played today's set yet.</p>`}
     </section>
 
-    <section>
-      <h2>This week · ${dayDate(weekFirst(wk))} to ${dayDate(weekLast(wk))}</h2>
-      ${ledger(weekRows, deco)}
-      <p class="fine">Runs Sunday to Saturday and resets every Sunday at 9:00 AM.${champ ? ` Last week's champion: 👑 <b>${esc(champ.p)}</b> with ${champ.sum} points.` : ""}</p>
-    </section>
-
-    <section>
-      <h2>Standings</h2>
-      ${ledger(rows, deco)}
-      <p class="fine">Daily sets, ranked by total points. <b>D</b> is for distinctive answers: questions only you got right (on sets at least two people played). Accepted appeals count. 🔥 is a streak of days in a row. Tap a name for their stats.</p>
-      <div class="actions"><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
+    <section class="board-link">
+      <h2>Leaderboard</h2>
+      <p class="lede small">${weekRows[0] && weekRows[0].n ? `Leading this week: <b>${esc(weekRows[0].p)}</b> with ${weekRows[0].sum} points.` : "This week's table is still empty."}${champs.length ? ` Last week's champion: 👑 <b>${champs.map(esc).join(" and ")}</b>.` : ""}</p>
+      <div class="actions"><button class="btn" id="board">Open the leaderboard</button><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
     </section>
     ${spTable}
 
@@ -366,6 +368,7 @@ async function home() {
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
+  document.getElementById("board").onclick = () => leaderboard();
   const fc = document.getElementById("cards");
   if (fc) fc.onclick = () => flashcards(all, p);
   $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
@@ -402,6 +405,73 @@ async function home() {
     const mine = list.find(a => a.player === p);
     mine && mine.cur >= 0 ? review(mine, null, list) : reviewDay(k, list);
   });
+}
+
+// Leaderboard page: daily standings, the week (this week + weeks won) and Paisa Vasooli
+async function leaderboard(tab = "daily") {
+  header();
+  loading();
+  const p = me();
+  let data;
+  try { data = await loadAll(); }
+  catch (e) {
+    $app.innerHTML = `<div class="notice">Can't reach the scoreboard (${esc(e.code || e.message)}). Check your connection.</div><div class="actions"><button class="btn" id="retry">Try again</button></div>`;
+    document.getElementById("retry").onclick = () => leaderboard(tab);
+    return;
+  }
+  const { all, weeks } = data, d = today(), wk = weekOf(d);
+  const attempts = all.filter(daily);
+  const champs = crownFor(attempts, d);
+  const deco = name => (champs.includes(name) ? ` <span class="crown" title="Last week's champion">👑</span>` : "") + fire(streak(attempts, name, d));
+  const spAtt = all.filter(special);
+  let body;
+  if (tab === "weekly") {
+    const weekRows = stats(attempts.filter(a => weekOf(a.day) === wk && (a.done || a.day < d)));
+    const wins = weekWinners(attempts, d);
+    const count = PLAYERS.map(q => ({ q, n: wins.filter(x => x.names.includes(q)).length })).sort((x, y) => y.n - x.n);
+    body = `<section>
+      <h2>This week · ${dayDate(weekFirst(wk))} to ${dayDate(weekLast(wk))}</h2>
+      ${ledgerTable(weekRows, p, deco)}
+      <p class="fine">Daily sets from Sunday to Saturday. A new week starts every Sunday at 9:00 AM.</p>
+    </section>
+    <section>
+      <h2>Weeks won</h2>
+      <table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Weeks won</th></tr></thead>
+        <tbody>${count.map(r => `<tr class="${r.q === p ? "me" : ""}"><td class="rank">${r.n ? count.filter(x => x.n > r.n).length + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.q)}">${esc(r.q)}</button>${champs.includes(r.q) ? ` <span class="crown">👑</span>` : ""}</td><td class="num avg">${r.n || "–"}</td></tr>`).join("")}</tbody>
+      </table>
+      ${wins.length ? `<ul class="winners">${wins.slice().reverse().map(x => `<li>Week ${x.w + 1} · ${dayDate(weekFirst(x.w))} to ${dayDate(weekLast(x.w))}: <b>${x.names.map(esc).join(" and ")}</b> with ${x.pts} points</li>`).join("")}</ul>`
+        : `<p class="fine">The first week ends on ${dayDate(weekLast(0))}. Its winner is counted here from ${dayDate(weekFirst(1))} at 9:00 AM.</p>`}
+      <p class="fine">The player with the most points in a week wins it. Equal points share the win.</p>
+    </section>`;
+  } else if (tab === "special") {
+    const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
+    body = `<section>
+      <h2>${SPECIAL}</h2>
+      ${ledgerTable(spRows, p)}
+      <p class="fine">All Sunday specials together, ranked by total points, with their own <b>D</b> (distinctive answers). ${esc(SETTER)} sets the questions, so isn't on this table.</p>
+    </section>`;
+  } else {
+    const rows = stats(attempts.filter(a => a.done || a.day < d));
+    body = `<section>
+      <h2>Daily quiz</h2>
+      ${ledgerTable(rows, p, deco)}
+      <p class="fine">Every daily set so far, ranked by total points. <b>D</b> is for distinctive answers: questions only you got right (on sets at least two people played). Accepted appeals count. 🔥 is a streak of days in a row, 👑 is last week's champion. Tap a name for their stats.</p>
+    </section>`;
+  }
+  const tabs = [["daily", "Daily"], ["weekly", "Weekly"], ["special", SPECIAL]];
+  $app.innerHTML = `
+    <section class="hero">
+      <div class="kicker">Leaderboard</div>
+      <h1>Who's leading the fleet</h1>
+      <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
+    </section>
+    ${body}
+    <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`;
+  $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => leaderboard(b.dataset.tab));
+  $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
+  document.getElementById("back").onclick = home;
+  window.scrollTo(0, 0);
 }
 
 async function play(at) {
