@@ -335,3 +335,21 @@ button.link:hover, button.link.name:hover { color: var(--ink); }
 .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .v-topic { display: block; font-size: 13px; color: var(--ink-3); }
 .tab { font-size: 13px; padding: 10px 4px; }
+
+/* hosted quizzes */
+.hlist { list-style: none; margin: 0; padding: 0; }
+.hq { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.25)); }
+.hq:last-child { border-bottom: 0; }
+.hq > div:last-child { flex: none; text-align: right; }
+.btn.small { padding: 6px 14px; font-size: .9rem; min-height: 0; }
+.hform { display: grid; gap: 12px; }
+.hin { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line, rgba(127,127,127,.35)); border-radius: 10px; background: transparent; color: inherit; font: inherit; }
+textarea.hin { resize: vertical; }
+.hwhen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hwhen label { display: grid; gap: 4px; }
+.hqs { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.hrow { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; }
+.hrow label input[type=file] { display: block; margin-top: 4px; }
+.hprev { max-width: 100%; max-height: 220px; border-radius: 8px; justify-self: start; }
+.steps span.done { background: var(--brass, #888); opacity: .6; }
+@media (max-width: 520px) { .hwhen { grid-template-columns: 1fr; } .hq { flex-direction: column; align-items: flex-start; } .hq > div:last-child { text-align: left; } }

@@ -42,6 +42,25 @@ function localStore() {
       const at = all.find(a => a.id === id);
       Object.assign(at, patch); put("attempts", all);
     },
+    // hosted quizzes: questions in hosted/{id}, answers in hostedKeys/{id} (readable once it closes)
+    async hostedList() { return get("hosted", []); },
+    async hostedKeys(id) { const k = get("hostedKeys", {})[id]; return k || null; },
+    async createHosted(quiz, keys) {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const all = get("hosted", []); all.push({ ...quiz, id }); put("hosted", all);
+      const ks = get("hostedKeys", {}); ks[id] = { host: quiz.host, keys }; put("hostedKeys", ks);
+      return id;
+    },
+    async deleteHosted(id) { put("hosted", get("hosted", []).filter(q => q.id !== id)); },
+    async startHosted(player, hid, n) {
+      const id = `h-${hid}-${player}`;
+      const all = get("attempts", []);
+      const old = all.find(a => a.id === id);
+      if (old) return old;
+      const at = { id, mode: "hosted", hid, player, start: 0, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
+      all.push(at); put("attempts", all);
+      return at;
+    },
     async attempts() { return get("attempts", []); },
     async attempt(id) { return get("attempts", []).find(a => a.id === id) || null; },
     async appeals() { return get("appeals", []); },
@@ -125,6 +144,33 @@ async function fireStore() {
       const snap = await fs.getDoc(ref);
       if (snap.exists()) return { id: snap.id, ...snap.data() };
       const at = { mode: "special", week, day, player, start: 0, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
+      await fs.setDoc(ref, at);
+      return { id: ref.id, ...at };
+    },
+    async hostedList() {
+      const qs = await fs.getDocs(fs.collection(db, "hosted"));
+      return qs.docs.map(d => ({ id: d.id, ...d.data() }));
+    },
+    // null until the quiz closes (the rules hide the answers), except for its host
+    async hostedKeys(id) {
+      try { const s = await fs.getDoc(fs.doc(db, "hostedKeys", id)); return s.exists() ? s.data() : null; }
+      catch (e) { return null; }
+    },
+    async createHosted(quiz, keys) {
+      const ref = fs.doc(fs.collection(db, "hosted"));
+      await fs.setDoc(ref, quiz);
+      await fs.setDoc(fs.doc(db, "hostedKeys", ref.id), { host: quiz.host, keys });
+      return ref.id;
+    },
+    async deleteHosted(id) {
+      await fs.deleteDoc(fs.doc(db, "hostedKeys", id)).catch(() => {});
+      await fs.deleteDoc(fs.doc(db, "hosted", id));
+    },
+    async startHosted(player, hid, n) {
+      const ref = fs.doc(db, "attempts", `h-${hid}-${player}`);
+      const snap = await fs.getDoc(ref);
+      if (snap.exists()) return { id: snap.id, ...snap.data() };
+      const at = { mode: "hosted", hid, player, start: 0, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
       await fs.setDoc(ref, at);
       return { id: ref.id, ...at };
     },

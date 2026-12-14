@@ -8,6 +8,22 @@ service cloud.firestore {
     function signedInAs(p) {
       return request.auth != null && request.auth.token.email == p.lower() + '@quizgang.example.com';
     }
+    // hosted quizzes: anyone in the crew sets one; the answers stay hidden until it closes
+    match /hosted/{id} {
+      allow read: if true;
+      allow create: if isPlayer(request.resource.data.host) && signedInAs(request.resource.data.host)
+        && request.resource.data.close > request.resource.data.open;
+      allow delete: if signedInAs(resource.data.host) && request.time.toMillis() < resource.data.open;
+      allow update: if false;
+    }
+    match /hostedKeys/{id} {
+      allow read: if signedInAs(resource.data.host)
+        || request.time.toMillis() > get(/databases/$(database)/documents/hosted/$(id)).data.close;
+      allow create: if signedInAs(request.resource.data.host)
+        && get(/databases/$(database)/documents/hosted/$(id)).data.host == request.resource.data.host;
+      allow delete: if signedInAs(resource.data.host);
+      allow update: if false;
+    }
     match /players/{player} {
       allow read: if true;
       allow write: if false;

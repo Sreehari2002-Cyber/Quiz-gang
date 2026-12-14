@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214m";
-import { check } from "./grade.js?v=20261214m";
+import { openStore } from "./store.js?v=20261214n";
+import { check } from "./grade.js?v=20261214n";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -25,7 +25,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const me = () => localStorage.getItem("quizgang:me");
 // the original card text; a closing "Type only ..." line says which part of a multi-part card is asked
 const qtext = t => { const m = String(t).match(/^([\s\S]*?)\n\n(Type (?:only|any|the) [\s\S]*)$/); return m ? `${esc(m[1])}<span class="ask">${esc(m[2])}</span>` : esc(t); };
-const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="data/img/${f}" alt="" loading="eager">`).join("")}</div>` : "";
+const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="${f.startsWith("data:") ? f : "data/img/" + f}" alt="" loading="eager">`).join("")}</div>` : "";
 // only daily quizzes count (the older free-play quizzes are ignored)
 // and only the set that is currently assigned to that day (a reset retires a set for good)
 const daily = a => a.mode === "daily" && a.set === setOf(a.day);
@@ -125,8 +125,8 @@ async function question(id) {
   return { id, q, a, alts, k, c, d, img: img || [], full };
 }
 const dayQuestions = d => Promise.all(dayIds(d).map(question));
-const quizQuestions = at => special(at) ? specialQuestions(at.week) : dayQuestions(at.day);
-const atLabel = at => special(at) ? `${SPECIAL} · ${dayDate(at.day)}` : `Day ${at.day + 1} · ${dayDate(at.day)}`;
+const quizQuestions = at => at.mode === "hosted" ? hostedQuestions(at.hid) : special(at) ? specialQuestions(at.week) : dayQuestions(at.day);
+const atLabel = at => at.mode === "hosted" ? `${hostedTitle(at.hid)}` : special(at) ? `${SPECIAL} · ${dayDate(at.day)}` : `Day ${at.day + 1} · ${dayDate(at.day)}`;
 async function loadNames() {
   if (!names) names = fetch(`data/names.json?v=${meta.n}o`).then(r => r.json()).then(a => new Set(a)).catch(() => new Set());
   return names;
@@ -241,7 +241,7 @@ function stats(attempts, players = PLAYERS) {
     if (!by[a.player] || a.cur < 0) continue;
     const s = by[a.player];
     s.n++; s.sum += total(a);
-    const key = special(a) ? "pv-" + a.week : "d-" + a.day;
+    const key = a.mode === "hosted" ? "h-" + a.hid : special(a) ? "pv-" + a.week : "d-" + a.day;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(a);
   }
@@ -281,11 +281,9 @@ async function home() {
   if (!p) return pick();
   if (p === MOD) return modHome();
   loading();
-  let attempts, all, weeks, appeals;
+  let attempts, all, weeks, appeals, hosted;
   try {
-    [all, weeks, appeals] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => [])]);
-    appeals = grantsFor(appeals);
-    all = all.map(a => withAppeals(a, appeals));
+    ({ all, weeks, appeals, hosted } = await loadAll());
     attempts = all.filter(daily);
   }
   catch (e) {
@@ -364,6 +362,7 @@ async function home() {
     </section>
 
     ${judgeList(appeals, p)}
+    ${hostedBox(all, hosted, p)}
     ${cardsBox(all, p)}
     <section>
       <h2>Today's log</h2>
@@ -393,6 +392,7 @@ async function home() {
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
+  wireHosted(all, hosted, p);
   const fc = document.getElementById("cards");
   if (fc) fc.onclick = () => flashcards(all, p);
   $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
@@ -443,7 +443,7 @@ async function leaderboard(tab = "daily") {
     document.getElementById("retry").onclick = () => leaderboard(tab);
     return;
   }
-  const { all, weeks } = data, d = today(), wk = weekOf(d);
+  const { all, weeks, hosted } = data, d = today(), wk = weekOf(d);
   const attempts = all.filter(daily);
   const champs = crownFor(attempts, d);
   const deco = name => (champs.includes(name) ? ` <span class="crown" title="Last week's champion">👑</span>` : "") + fire(streak(attempts, name, d));
@@ -478,6 +478,19 @@ async function leaderboard(tab = "daily") {
       ${ledgerTable(stats(pool), p, deco)}
       <p class="fine">${t === "all" ? "Every daily set of every topic, ranked by total points." : `Only the ${esc(TOPICS[t])} days, ranked by total points.`} <b>D</b> is for distinctive answers. Tap a name for their stats.</p>
     </section>`;
+  } else if (tab === "hosted") {
+    const done = hosted.filter(h => hostedState(h) === "closed").sort((x, y) => y.close - x.close);
+    const hAtt = all.filter(a => a.mode === "hosted" && a.cur >= 0 && !a.pending && done.some(h => h.id === a.hid && h.host !== a.player));
+    const winners = done.map(h => {
+      const l = hAtt.filter(a => a.hid === h.id), top = Math.max(0, ...l.map(total));
+      return { h, n: l.length, top, names: top > 0 ? l.filter(a => total(a) === top).map(a => a.player) : [] };
+    });
+    body = `<section>
+      <h2>Hosted quizzes</h2>
+      ${ledgerTable(stats(hAtt), p)}
+      <p class="fine">Every closed hosted quiz together, ranked by total points. Hosts don't score in their own quiz. <b>D</b> is for distinctive answers.</p>
+      ${winners.length ? `<ul class="winners">${winners.map(x => `<li><button class="link" data-hres="${x.h.id}">${esc(x.h.title)}</button> by ${esc(x.h.host)} · closed ${fmtAt(x.h.close)}: ${x.names.length ? `<b>${x.names.map(esc).join(" and ")}</b> with ${x.top} points` : `nobody scored`} (${x.n} played)</li>`).join("")}</ul>` : `<p class="fine">No hosted quiz has closed yet. Host one from the home page.</p>`}
+    </section>`;
   } else if (tab === "special") {
     const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
     body = `<section>
@@ -504,7 +517,7 @@ async function leaderboard(tab = "daily") {
       <p class="fine">Today's quiz only. It closes and a new one starts at 9:00 AM. <b>D</b> is for distinctive answers: questions only that player got right. 🔥 is a streak of days in a row, 👑 is last week's champion. Tap a name for their stats.</p>
     </section>`;
   }
-  const tabs = [["daily", "Today"], ["weekly", "Weekly"], ["topics", "Topics"], ["special", SPECIAL]];
+  const tabs = [["daily", "Today"], ["weekly", "Weekly"], ["topics", "Topics"], ["hosted", "Hosted"], ["special", SPECIAL]];
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">Leaderboard</div>
@@ -516,6 +529,7 @@ async function leaderboard(tab = "daily") {
     <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`;
   $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => leaderboard(b.dataset.tab));
   $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
+  $app.querySelectorAll("[data-hres]").forEach(b => b.onclick = () => hostedResults(b.dataset.hres));
   document.getElementById("back").onclick = home;
   window.scrollTo(0, 0);
 }
@@ -534,6 +548,7 @@ async function play(at) {
   const next = async () => {
     if (i >= at.n) {
       await store.update(at.id, { given, ok, pts, secs, score: score(), done: true, cur: at.n - 1 });
+      if (at.mode === "hosted") return hostedDone(at);
       return review({ ...at, given, ok, pts, secs, score: score(), done: true }, qs);
     }
     const q = qs[i];
@@ -541,11 +556,11 @@ async function play(at) {
     const end = Date.now() + SECONDS * 1000;
     $app.innerHTML = `
       <div class="qbar">
-        <div class="kicker">${special(at) ? `<span class="sp-k">${SPECIAL}</span>` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
+        <div class="kicker">${special(at) ? `<span class="sp-k">${SPECIAL}</span>` : ""}${at.mode === "hosted" ? `<span class="sp-k">${esc(hostedTitle(at.hid))}</span>` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
         <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${SECONDS}</span></div>
       </div>
       <div class="timer" id="tm"><div style="width:100%"></div></div>
-      <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
+      <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (at.mode === "hosted" ? "done" : ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
       ${cat(q.c)}
       <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
       <form id="f" class="answer" autocomplete="off">
@@ -558,7 +573,7 @@ async function play(at) {
     const submit = async () => {
       if (doneQ) return; doneQ = true; clearInterval(tick);
       given[i] = $ans.value.trim();
-      ok[i] = check(given[i], q, nm);
+      ok[i] = at.mode === "hosted" ? false : check(given[i], q, nm);
       secs[i] = Math.min(SECONDS, Math.round((Date.now() - (end - SECONDS * 1000)) / 100) / 10);
       pts[i] = ok[i] ? pointsFor(secs[i]) : 0;
       i++;
@@ -580,6 +595,14 @@ async function play(at) {
   next();
 }
 
+function hostedDone(at) {
+  const h = (hostedCache || []).find(x => x.id === at.hid);
+  $app.innerHTML = `<section class="hero"><div class="kicker">${esc(hostedTitle(at.hid))}</div>
+    <h1>Answers saved.</h1>
+    <p class="lede">They're marked when the quiz closes${h ? `, ${fmtAt(h.close)}` : ""}. Then you'll see your score, the right answers and the results table.</p>
+    <div class="actions"><button class="btn back">Back to the deck</button></div></section>`;
+  backBtns();
+}
 const othersLine = (list, skip) => {
   const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => total(y) - total(x))
     .map(a => `${esc(a.player)} <b>${total(a)}</b>`).join(" · ");
@@ -644,7 +667,7 @@ async function review(at, qs, list) {
       <div class="kicker">${atLabel(at)} · ${esc(at.player)}</div>
       <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right</span></div>
       ${othersLine(list, at)}
-      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${at.done && at.player === me() ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>
     </section>
     <ol class="review">${qs.map((q, k) => {
       const g = at.given[k];
@@ -830,9 +853,180 @@ async function statsPage(p) {
 
 // ---------- moderator ----------
 async function loadAll() {
-  let [all, weeks, appeals] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => [])]);
+  let [all, weeks, appeals, hosted, nm] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => []), loadHosted(), loadNames()]);
   appeals = grantsFor(appeals);
-  return { all: all.map(a => withAppeals(a, appeals)), raw: all, weeks, appeals };
+  return { all: all.map(a => withAppeals(gradeHosted(a, hosted, nm), appeals)), raw: all, weeks, appeals, hosted };
+}
+// ---------- hosted quizzes: anyone in the crew sets one for the others ----------
+// Questions live in Firestore hosted/{id}; the answers sit in hostedKeys/{id}, which the rules only let
+// the host read until the quiz closes. So answers are saved unmarked while it's open and marked after it closes.
+let hostedCache = null;
+const hostedState = h => Date.now() < h.open ? "soon" : Date.now() <= h.close ? "open" : "closed";
+const hostedTitle = hid => { const h = (hostedCache || []).find(x => x.id === hid); return h ? `${h.title} · by ${h.host}` : "Hosted quiz"; };
+async function loadHosted() {
+  const list = await store.hostedList().catch(() => []), p = me();
+  await Promise.all(list.map(async h => { h.keys = hostedState(h) === "closed" || h.host === p ? await store.hostedKeys(h.id) : null; }));
+  return (hostedCache = list.sort((x, y) => y.open - x.open));
+}
+const keyItem = (h, k) => { const x = h.keys.keys[k]; return { a: x.a, alts: x.alts, k: x.kind || "entity" }; };
+function gradeHosted(a, hosted, nm) {
+  if (a.mode !== "hosted") return a;
+  const h = hosted.find(x => x.id === a.hid);
+  if (!h || !h.keys || hostedState(h) !== "closed") return { ...a, pending: true };
+  const ok = a.given.map((g, k) => !!g && check(g, keyItem(h, k), nm));
+  const pts = ok.map((o, k) => o ? pointsFor(a.secs && a.secs[k] != null ? a.secs[k] : SECONDS) : 0);
+  return { ...a, ok, pts, score: pts.reduce((x, y) => x + y, 0) };
+}
+async function hostedQuestions(hid) {
+  const h = (hostedCache && hostedCache.find(x => x.id === hid)) || (await loadHosted()).find(x => x.id === hid);
+  const shown = h.keys && hostedState(h) === "closed";
+  return h.qs.map((q, k) => ({ id: `h:${hid}:${k}`, q: q.q, img: q.img ? [q.img] : [], c: `Hosted by ${h.host}`,
+    a: shown ? h.keys.keys[k].a : "", alts: shown ? h.keys.keys[k].alts : [], k: "entity", full: null }));
+}
+// shrink a picture in the browser so a whole quiz fits in one Firestore document (about 40 KB each)
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const sc = Math.min(1, 560 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  let u = c.toDataURL("image/webp", 0.6);
+  if (!u.startsWith("data:image/webp")) u = c.toDataURL("image/jpeg", 0.65);
+  return u;
+}
+const fmtAt = ms => new Date(ms).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const localInput = ms => { const d = new Date(ms - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+function hostedBox(all, hosted, p) {
+  const recent = hosted.filter(h => hostedState(h) !== "closed" || Date.now() - h.close < 21 * DAY_MS);
+  const row = h => {
+    const st = hostedState(h), mine = all.find(a => a.mode === "hosted" && a.hid === h.id && a.player === p);
+    const players = all.filter(a => a.mode === "hosted" && a.hid === h.id && a.done).length;
+    let act;
+    if (h.host === p) act = st === "soon" ? `<button class="btn ghost small" data-hdel="${h.id}">Delete</button>` : st === "closed" ? `<button class="btn ghost small" data-hres="${h.id}">Results</button>` : `<span class="muted">${players} played so far</span>`;
+    else if (st === "soon") act = `<span class="muted">Opens ${fmtAt(h.open)}</span>`;
+    else if (st === "open") act = mine && mine.done ? `<span class="muted">Done. Marked after it closes.</span>` : `<button class="btn small" data-hplay="${h.id}">${mine ? "Continue" : "Play"}</button>`;
+    else act = `<button class="btn ghost small" data-hres="${h.id}">${mine && mine.cur >= 0 ? `You ${total(mine)} · Results` : "Results"}</button>`;
+    return `<li class="hq"><div><b>${esc(h.title)}</b><div class="fine">By ${esc(h.host)} · ${h.qs.length} questions · ${st === "soon" ? `opens ${fmtAt(h.open)}` : st === "open" ? `closes ${fmtAt(h.close)}` : `closed ${fmtAt(h.close)}`}</div></div><div>${act}</div></li>`;
+  };
+  return `<section>
+      <h2>Hosted quizzes</h2>
+      ${recent.length ? `<ul class="hlist">${recent.map(row).join("")}</ul>` : `<p class="muted">No hosted quizzes yet. Set one for the crew.</p>`}
+      <div class="actions"><button class="btn ghost" id="host">Host a quiz</button></div>
+    </section>`;
+}
+function wireHosted(all, hosted, p) {
+  const hb = document.getElementById("host");
+  if (hb) hb.onclick = () => hostForm();
+  $app.querySelectorAll("[data-hplay]").forEach(b => b.onclick = async () => {
+    const h = hosted.find(x => x.id === b.dataset.hplay);
+    if (hostedState(h) !== "open") return home();
+    b.disabled = true;
+    try { play(await store.startHosted(p, h.id, h.qs.length)); }
+    catch (e) { b.disabled = false; alertBox(e.code === "permission-denied" ? "Hosted quizzes aren't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't start (${e.code || e.message}).`); }
+  });
+  $app.querySelectorAll("[data-hres]").forEach(b => b.onclick = () => hostedResults(b.dataset.hres));
+  $app.querySelectorAll("[data-hdel]").forEach(b => b.onclick = async () => {
+    if (!confirmBox("Delete this quiz? It hasn't opened yet, so nobody has played it.")) return;
+    try { await store.deleteHosted(b.dataset.hdel); home(); } catch (e) { alertBox(`Couldn't delete it (${e.code || e.message}).`); }
+  });
+}
+const confirmBox = t => window.confirm(t);
+async function hostedResults(hid) {
+  header(); loading();
+  const { all, hosted } = await loadAll();
+  const h = hosted.find(x => x.id === hid), p = me();
+  if (!h) return home();
+  const list = all.filter(a => a.mode === "hosted" && a.hid === hid && a.cur >= 0 && a.player !== h.host);
+  const closed = hostedState(h) === "closed";
+  const rows = closed ? stats(list, PLAYERS.filter(x => x !== h.host)) : [];
+  const mine = list.find(a => a.player === p);
+  $app.innerHTML = `
+    <section class="hero">
+      <div class="kicker">Hosted by ${esc(h.host)} · ${closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
+      <h1>${esc(h.title)}</h1>
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${mine && closed ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn" id="hall">See questions and answers</button>` : ""}</div>
+    </section>
+    <section>
+      <h2>Results</h2>
+      ${closed ? ledgerTable(rows, p) : `<p class="muted">Answers are marked when the quiz closes.</p>`}
+    </section>`;
+  backBtns();
+  const hm = document.getElementById("hmine"); if (hm) hm.onclick = () => review(mine, null, list);
+  const ha = document.getElementById("hall");
+  if (ha) ha.onclick = async () => {
+    const qs = await hostedQuestions(hid);
+    $app.innerHTML = `<section class="hero"><div class="kicker">Hosted by ${esc(h.host)}</div><h1>${esc(h.title)}</h1>
+      <div class="actions"><button class="btn ghost back">Back to the deck</button></div></section>
+      <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>`)).join("")}</ol>`;
+    backBtns();
+  };
+  $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
+}
+function hostForm() {
+  header();
+  const p = me(), now = Date.now();
+  const qrow = k => `<li class="hrow" data-k="${k}">
+      <div class="kicker">Question ${k + 1}</div>
+      <textarea class="hin" data-f="q" rows="3" placeholder="Question"></textarea>
+      <input class="hin" data-f="a" placeholder="Answer">
+      <input class="hin" data-f="alts" placeholder="Also accept (optional, commas)">
+      <label class="fine">Picture (optional) <input type="file" accept="image/*" data-f="img"></label>
+      <img class="hprev" hidden alt="">
+    </li>`;
+  $app.innerHTML = `
+    <section class="hero">
+      <div class="kicker">Host a quiz</div>
+      <h1>Set a quiz for the crew</h1>
+      <p class="lede small">Same rules as the daily set: 60 seconds a question, points for speed, spelling forgiven, surnames accepted. You don't play your own quiz. Answers stay hidden until it closes.</p>
+    </section>
+    <form id="hf" class="hform" autocomplete="off">
+      <input class="hin" id="ht" placeholder="Title, e.g. Cricket World Cups" maxlength="60" required>
+      <div class="hwhen"><label class="fine">Opens <input class="hin" type="datetime-local" id="ho" value="${localInput(now)}"></label>
+        <label class="fine">Closes <input class="hin" type="datetime-local" id="hc" value="${localInput(now + DAY_MS)}"></label></div>
+      <ol class="hqs" id="hqs">${[0, 1, 2, 3, 4].map(qrow).join("")}</ol>
+      <div class="actions"><button type="button" class="btn ghost" id="hadd">Add a question</button></div>
+      <p class="err" id="herr"></p>
+      <div class="actions"><button type="button" class="btn ghost back">Cancel</button><button type="submit" class="btn" id="hsave">Publish quiz</button></div>
+    </form>`;
+  backBtns();
+  const imgs = new Map();
+  const wire = li => {
+    const f = li.querySelector('[data-f="img"]'), pv = li.querySelector(".hprev");
+    f.onchange = async () => {
+      if (!f.files[0]) { imgs.delete(li); pv.hidden = true; return; }
+      try { const u = await shrink(f.files[0]); imgs.set(li, u); pv.src = u; pv.hidden = false; }
+      catch (e) { alertBox("Couldn't read that picture."); f.value = ""; }
+    };
+  };
+  $app.querySelectorAll(".hrow").forEach(wire);
+  document.getElementById("hadd").onclick = () => {
+    const ol = document.getElementById("hqs"), k = ol.children.length;
+    if (k >= 30) return;
+    ol.insertAdjacentHTML("beforeend", qrow(k)); wire(ol.lastElementChild);
+  };
+  document.getElementById("hf").onsubmit = async e => {
+    e.preventDefault();
+    const err = document.getElementById("herr"); err.textContent = "";
+    const title = document.getElementById("ht").value.trim();
+    const open = new Date(document.getElementById("ho").value).getTime(), close = new Date(document.getElementById("hc").value).getTime();
+    const qs = [], keys = [];
+    for (const li of $app.querySelectorAll(".hrow")) {
+      const q = li.querySelector('[data-f="q"]').value.trim(), a = li.querySelector('[data-f="a"]').value.trim();
+      if (!q && !a && !imgs.get(li)) continue;
+      if (!q || !a) { err.textContent = `Question ${+li.dataset.k + 1} needs both a question and an answer.`; return; }
+      const alts = [a, ...li.querySelector('[data-f="alts"]').value.split(",").map(x => x.trim()).filter(Boolean)];
+      // a person's surname is enough, as everywhere else
+      const w = a.split(/\s+/); if (w.length >= 2 && w.length <= 4 && w.every(t => /^[A-Z]/.test(t)) && /\b(who|whom|whose)\b/i.test(q)) alts.push(w[w.length - 1]);
+      qs.push({ q, img: imgs.get(li) || "" }); keys.push({ a, alts: [...new Set(alts)], kind: /^\d{3,4}$/.test(a) ? "year" : "entity" });
+    }
+    if (!title) { err.textContent = "Give the quiz a title."; return; }
+    if (qs.length < 3) { err.textContent = "Add at least 3 questions."; return; }
+    if (!(close > open) || close < Date.now()) { err.textContent = "The closing time must be after the opening time and in the future."; return; }
+    const quiz = { title, host: p, open, close, qs, created: Date.now() };
+    if (JSON.stringify(quiz).length > 900000) { err.textContent = "The pictures are too big together. Remove a few and try again."; return; }
+    const sv = document.getElementById("hsave"); sv.disabled = true; sv.textContent = "Publishing…";
+    try { await store.createHosted(quiz, keys); home(); }
+    catch (e2) { sv.disabled = false; sv.textContent = "Publish quiz"; err.textContent = e2.code === "permission-denied" ? "Hosting isn't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't publish (${e2.code || e2.message}).`; }
+  };
 }
 async function modHome() {
   header();
