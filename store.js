@@ -24,7 +24,7 @@ function localStore() {
       const all = get("attempts", []);
       const old = all.find(a => a.id === id);
       if (old) return old;
-      const at = { ...extra, id, mode: "daily", day, player, start: extra.set * n, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
+      const at = { ...extra, id, mode: "daily", day, player, start: extra.start ?? extra.set * n, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
       all.push(at); put("attempts", all);
       return at;
     },
@@ -115,7 +115,7 @@ async function fireStore() {
       const ref = fs.doc(db, "attempts", `set-${extra.set}-${player}`);
       const snap = await fs.getDoc(ref);
       if (snap.exists()) return { id: snap.id, ...snap.data() };
-      const at = { ...extra, mode: "daily", day, player, start: extra.set * n, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
+      const at = { ...extra, mode: "daily", day, player, start: extra.start ?? extra.set * n, n, given: Array(n).fill(null), ok: Array(n).fill(false), pts: Array(n).fill(0), secs: Array(n).fill(null), score: 0, cur: -1, done: false, ts: Date.now() };
       await fs.setDoc(ref, at);
       return { id: ref.id, ...at };
     },

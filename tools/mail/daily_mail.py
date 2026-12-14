@@ -28,7 +28,16 @@ GRANTS = [(a, int(k)) for a, k in re.findall(r'\{\s*attempt:\s*"([^"]+)",\s*k:\s
 
 def points_for(secs): return int(max(0, MAX_PTS - max(0, math.ceil((secs - FULL_SECS) / 5))))
 def ordinal(n): return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
-def set_of(d): return d + sum(1 for r in RESET_DAYS if r <= d)
+TOPICS = {"hg": "History & Geography", "ent": "Entertainment", "art": "Art & Culture", "sci": "Science & Social Sciences",
+          "biz": "Business & Technology", "lit": "Literature & Travel", "spo": "Sports & Games"}
+WEEK_TOPICS = ["ent", "hg", "art", "sci", "biz", "lit", "spo"]  # Sunday ... Saturday (day 0 is a Sunday)
+TOPICS_FROM = 2
+def topic_of(d): return "hg" if d < TOPICS_FROM else WEEK_TOPICS[d % 7]
+def topic_run(d): return sum(1 for k in range(TOPICS_FROM, d) if topic_of(k) == topic_of(d))
+def old_set(d): return d + sum(1 for r in RESET_DAYS if r <= d)
+def set_of(d):  # same as setOf() in app.js
+    if d < TOPICS_FROM: return old_set(d)
+    return old_set(TOPICS_FROM - 1) + 1 + topic_run(d) if topic_of(d) == "hg" else f"{topic_of(d)}{topic_run(d)}"
 
 def val(v):
     if "stringValue" in v: return v["stringValue"]
@@ -78,8 +87,8 @@ def main():
     date = time.strftime("%a %d %b", time.gmtime(DAY0 + day * 86400 + 5.5 * 3600))
     if mode == "live":
         for p, to in emails.items():
-            send(to, f"Magellan Day {day + 1} is live",
-                 f"Hi {p},\n\nToday's quiz (Day {day + 1}, {date}) is live now: 10 questions, 60 seconds each.\n"
+            send(to, f"Magellan Day {day + 1} is live: {TOPICS[topic_of(day)]}",
+                 f"Hi {p},\n\nToday's quiz (Day {day + 1}, {date}, {TOPICS[topic_of(day)]}) is live now: 10 questions, 60 seconds each.\n"
                  f"It's open until 9:00 AM tomorrow.\n\nPlay here: {SITE}\n\nMagellan")
         return
     day -= 1  # results are for the quiz that closed at 9:00 AM today
@@ -101,7 +110,7 @@ def main():
         else:
             mine = "You didn't play this one."
         send(to, f"Magellan Day {day + 1} results",
-             f"Hi {p},\n\nDay {day + 1} ({date}) closed at 9:00 AM today.\n\n{mine}\n\nTop 3:\n{podium}\n\nToday's quiz is already live: {SITE}\n\nMagellan")
+             f"Hi {p},\n\nDay {day + 1} ({date}, {TOPICS[topic_of(day)]}) closed at 9:00 AM today.\n\n{mine}\n\nTop 3:\n{podium}\n\nToday's quiz is already live: {SITE}\n\nMagellan")
 
 if __name__ == "__main__":
     main()

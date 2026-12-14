@@ -330,3 +330,8 @@ button.link:hover, button.link.name:hover { color: var(--ink); }
 :root[data-theme="dark"] .tab[aria-selected="true"] { background: #2a2a2e; }
 .ask { border-left-color: var(--ink-3); }
 .answer input:focus { border-bottom-color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+.chip { border: 1px solid var(--rule); background: transparent; color: var(--ink-2); border-radius: 999px; padding: 8px 14px; font: 600 14px/1 var(--sans); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.v-topic { display: block; font-size: 13px; color: var(--ink-3); }
+.tab { font-size: 13px; padding: 10px 4px; }

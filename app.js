@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214l";
-import { check } from "./grade.js?v=20261214l";
+import { openStore } from "./store.js?v=20261214m";
+import { check } from "./grade.js?v=20261214m";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -59,8 +59,27 @@ const dayDate = d => new Date(DAY0 + d * DAY_MS + 3 * 3600e3).toLocaleDateString
 // Days whose set was thrown away and replaced. Each reset moves that day and every later day one
 // set further along the shared order, so a retired set of 10 is never shown again.
 const RESET_DAYS = [0];
-const setOf = d => d + RESET_DAYS.filter(r => r <= d).length;
-const dayIds = d => sequence().slice(setOf(d) * PER_QUIZ, setOf(d) * PER_QUIZ + PER_QUIZ);
+// ---------- a topic for each day of the week (from Tue 15 Dec 2026, day 2) ----------
+// Monday stays History & Geography from the original bank; the other days play data/topics/<key>.json
+// in file order (Anki card wording as is). Each topic keeps its own count, so sets never repeat.
+const TOPICS = { hg: "History & Geography", ent: "Entertainment", art: "Art & Culture", sci: "Science & Social Sciences",
+  biz: "Business & Technology", lit: "Literature & Travel", spo: "Sports & Games" };
+const WEEK_TOPICS = ["ent", "hg", "art", "sci", "biz", "lit", "spo"];   // Sunday ... Saturday
+const TOPIC_ORDER = ["hg", "art", "sci", "biz", "lit", "spo", "ent"];   // Monday first, for the tables
+const TOPICS_FROM = 2;
+let topicSize = {};
+const topicOf = d => d < TOPICS_FROM ? "hg" : WEEK_TOPICS[d % 7];
+const topicRun = d => { const t = topicOf(d); let n = 0; for (let k = TOPICS_FROM; k < d; k++) if (topicOf(k) === t) n++; return n; };
+const oldSet = d => d + RESET_DAYS.filter(r => r <= d).length;
+// the attempt key of day d's set: a number for History & Geography (the old bank), "art0", "art1"... for the others
+const setOf = d => d < TOPICS_FROM ? oldSet(d) : topicOf(d) === "hg" ? oldSet(TOPICS_FROM - 1) + 1 + topicRun(d) : `${topicOf(d)}${topicRun(d)}`;
+const dayIds = d => {
+  const t = topicOf(d), set = setOf(d);
+  if (t === "hg") return sequence().slice(set * PER_QUIZ, set * PER_QUIZ + PER_QUIZ);
+  const n = topicRun(d) * PER_QUIZ;
+  return n + PER_QUIZ <= (topicSize[t] || 0) ? Array.from({ length: PER_QUIZ }, (_, i) => `${t}:${n + i}`) : [];
+};
+const dayLabel = d => `Day ${d + 1} · ${dayDate(d)} · ${TOPICS[topicOf(d)]}`;
 // ---------- Paisa Vasooli: the Sunday special ----------
 // Questions are written by the gang and stored in data/special/<sunday date>.json (same row format as the bank).
 // It opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM India time. Day 0 (13 Dec 2026) is a Sunday.
@@ -93,7 +112,14 @@ async function shard(i) {
   if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}h`).then(r => r.json()));
   return shardCache.get(i);
 }
+const topicCache = new Map();
 async function question(id) {
+  if (typeof id === "string") {
+    const [t, i] = id.split(":");
+    if (!topicCache.has(t)) topicCache.set(t, fetch(`data/topics/${t}.json?v=${topicSize[t]}a`).then(r => r.json()));
+    const [q, a, alts, k, c, d, img, full] = (await topicCache.get(t))[+i];
+    return { id, q, a, alts, k, c, d, img: img || [], full };
+  }
   const rows = await shard(Math.floor(id / meta.shard));
   const [q, a, alts, k, c, d, img, full] = rows[id % meta.shard];
   return { id, q, a, alts, k, c, d, img: img || [], full };
@@ -239,7 +265,7 @@ function weekWinners(attempts, d) {
   const out = [];
   for (let w = 0; w < weekOf(d); w++) {
     const rs = stats(attempts.filter(a => weekOf(a.day) === w && a.cur >= 0));
-    if (!rs.length || !rs[0].n) continue;
+    if (!rs.length || !rs[0].n || !rs[0].sum) continue;
     out.push({ w, pts: rs[0].sum, names: rs.filter(r => r.n && r.sum === rs[0].sum).map(r => r.p) });
   }
   return out;
@@ -327,7 +353,7 @@ async function home() {
   for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
   $app.innerHTML = `${spHero}
     <section class="hero">
-      <div class="kicker">Day ${d + 1} · ${dayDate(d)}</div>
+      <div class="kicker">${dayLabel(d)}</div>
       ${hero}
       <ul class="rules">
         <li><b>${SECONDS} s</b> per question</li>
@@ -353,7 +379,7 @@ async function home() {
         const list = byDay.get(k) || [], mine = list.find(a => a.player === p);
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
         return `<li><button class="voyage" data-day="${k}">
-          <span class="v-date"><span class="v-day">Day ${k + 1}</span>${dayDate(k)}</span>
+          <span class="v-date"><span class="v-day">Day ${k + 1}</span>${dayDate(k)}<span class="v-topic">${TOPICS[topicOf(k)]}</span></span>
           <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
           <span class="v-go">Review →</span></button></li>`;
       }).join("")}</ul>` : `<p class="muted">The first set is today. From tomorrow, every finished set appears here with its answers, even if you missed it.</p>`}
@@ -362,7 +388,8 @@ async function home() {
   const go = document.getElementById("go"), re = document.getElementById("resume"), mn = document.getElementById("mine");
   if (go) go.onclick = async () => {
     go.disabled = true;
-    try { play(await store.startDaily(p, d, PER_QUIZ, { bank: meta.bank, set: setOf(d) })); }
+    try { play(await store.startDaily(p, d, PER_QUIZ, { bank: meta.bank, set: setOf(d), topic: topicOf(d),
+      start: topicOf(d) === "hg" ? setOf(d) * PER_QUIZ : topicRun(d) * PER_QUIZ })); }
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
@@ -441,6 +468,16 @@ async function leaderboard(tab = "daily") {
         : `<p class="fine">The first week ends on ${dayDate(weekLast(0))}. Its winner is counted here from ${dayDate(weekFirst(1))} at 9:00 AM.</p>`}
       <p class="fine">The player with the most points in a week wins it. Equal points share the win.</p>
     </section>`;
+  } else if (tab.startsWith("topics")) {
+    const t = tab.split(":")[1] || "all";
+    const pool = attempts.filter(a => (a.done || a.day < d) && (t === "all" || topicOf(a.day) === t));
+    const chips = [["all", "Overall"], ...TOPIC_ORDER.map(k => [k, TOPICS[k]])];
+    body = `<section>
+      <div class="chips">${chips.map(([k, label]) => `<button class="chip" aria-pressed="${k === t}" data-tab="topics:${k}">${esc(label)}</button>`).join("")}</div>
+      <h2>${t === "all" ? "All topics together" : esc(TOPICS[t])}${t === "all" ? "" : ` · ${["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][WEEK_TOPICS.indexOf(t)]}`}</h2>
+      ${ledgerTable(stats(pool), p, deco)}
+      <p class="fine">${t === "all" ? "Every daily set of every topic, ranked by total points." : `Only the ${esc(TOPICS[t])} days, ranked by total points.`} <b>D</b> is for distinctive answers. Tap a name for their stats.</p>
+    </section>`;
   } else if (tab === "special") {
     const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
     body = `<section>
@@ -457,7 +494,7 @@ async function leaderboard(tab = "daily") {
     const sailing = todays.filter(a => !a.done).map(a => a.player);
     const waiting = PLAYERS.filter(q => !todays.some(a => a.player === q));
     body = `<section>
-      <h2>Day ${d + 1} · ${dayDate(d)}</h2>
+      <h2>${dayLabel(d)}</h2>
       ${rows.length ? `<table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Right</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
         <tbody>${rows.map(r => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${rows.filter(x => x.pts > r.pts).length + 1}</td><td><button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>${deco(r.p)}</td><td class="num">${r.right}/10</td><td class="num u">${r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.pts}</td></tr>`).join("")}</tbody>
@@ -467,13 +504,13 @@ async function leaderboard(tab = "daily") {
       <p class="fine">Today's quiz only. It closes and a new one starts at 9:00 AM. <b>D</b> is for distinctive answers: questions only that player got right. 🔥 is a streak of days in a row, 👑 is last week's champion. Tap a name for their stats.</p>
     </section>`;
   }
-  const tabs = [["daily", "Daily"], ["weekly", "Weekly"], ["special", SPECIAL]];
+  const tabs = [["daily", "Today"], ["weekly", "Weekly"], ["topics", "Topics"], ["special", SPECIAL]];
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">Leaderboard</div>
       <h1>Who's leading the fleet</h1>
       <div class="actions"><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
-      <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
+      <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab" role="tab" aria-selected="${tab.split(":")[0] === k}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
     </section>
     ${body}
     <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`;
@@ -642,7 +679,7 @@ async function reviewDay(d, list, sp) {
   const qs = sp ? await specialQuestions(sp.week) : await dayQuestions(d);
   $app.innerHTML = `
     <section class="hero">
-      <div class="kicker">${sp ? `${SPECIAL} · ${dayDate(d)}` : `Day ${d + 1} · ${dayDate(d)}`}</div>
+      <div class="kicker">${sp ? `${SPECIAL} · ${dayDate(d)}` : dayLabel(d)}</div>
       <h1>The answers</h1>
       <p class="lede">${sp && me() === SETTER ? "Your questions, with the crew's scores so far." : "You didn't sail this one, but here's what was asked."}</p>
       ${othersLine(list)}
@@ -806,7 +843,7 @@ async function modHome() {
   const { all, weeks, appeals } = data, d = today();
   const quizzes = [];
   for (const w of weeks) if (spState(w) !== "soon") quizzes.push({ sp: w, label: `${SPECIAL} · ${dayDate(w.day)}`, list: all.filter(a => special(a) && a.week === w.week && a.player !== SETTER) });
-  for (let k = d; k >= 0 && k > d - 60; k--) quizzes.push({ day: k, label: `Day ${k + 1} · ${dayDate(k)}${k === d ? " (today)" : ""}`, list: all.filter(a => daily(a) && a.day === k) });
+  for (let k = d; k >= 0 && k > d - 60; k--) quizzes.push({ day: k, label: `${dayLabel(k)}${k === d ? " (today)" : ""}`, list: all.filter(a => daily(a) && a.day === k) });
   const order = q => q.sp ? q.sp.day + 0.5 : q.day;
   quizzes.sort((x, y) => order(y) - order(x));
   $app.innerHTML = `
@@ -1005,7 +1042,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 
 (async function main() {
   try {
-    [store, meta] = await Promise.all([openStore(), fetch("data/meta.json", { cache: "no-cache" }).then(r => r.json())]);
+    [store, meta, topicSize] = await Promise.all([openStore(), fetch("data/meta.json", { cache: "no-cache" }).then(r => r.json()),
+      fetch("data/topics/index.json", { cache: "no-cache" }).then(r => r.json()).catch(() => ({}))]);
   } catch (e) {
     $app.innerHTML = `<div class="notice">Could not load the quiz: ${esc(e.message)}</div>`;
     return;
