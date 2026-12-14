@@ -1,9 +1,12 @@
-import { openStore } from "./store.js?v=20261214c";
-import { check } from "./grade.js?v=20261214c";
+import { openStore } from "./store.js?v=20261214d";
+import { check } from "./grade.js?v=20261214d";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
 const MOD = "Moderator";
+// Sreehari sets the Paisa Vasooli questions, so he never plays it and isn't on its table
+const SETTER = "Sreehari";
+const SP_PLAYERS = PLAYERS.filter(x => x !== SETTER);
 const PER_QUIZ = 10;
 const SECONDS = 60;
 // Speed scoring: a correct answer within 30 s earns 10 points, then 1 point less for every
@@ -202,8 +205,8 @@ function withAppeals(at, appeals) {
 }
 // One table for every quiz (daily sets and Paisa Vasooli): total points, plus "D" (distinctive answer) for each question
 // that only one player got right (needs at least two players on that quiz).
-function stats(attempts) {
-  const by = Object.fromEntries(PLAYERS.map(p => [p, { p, n: 0, sum: 0, u: 0 }]));
+function stats(attempts, players = PLAYERS) {
+  const by = Object.fromEntries(players.map(p => [p, { p, n: 0, sum: 0, u: 0 }]));
   const groups = new Map();
   for (const a of attempts) {
     if (!by[a.player] || a.cur < 0) continue;
@@ -261,12 +264,12 @@ async function home() {
 
   // Paisa Vasooli: the current (or next) special, its table and the finished ones
   const spAtt = all.filter(special);
-  const spOf = w => spAtt.filter(a => a.week === w.week);
+  const spOf = w => spAtt.filter(a => a.week === w.week && a.player !== SETTER);
   const live = weeks.filter(w => spState(w) !== "closed").sort((x, y) => x.day - y.day)[0];
   const closed = weeks.filter(w => spState(w) === "closed").sort((x, y) => y.day - x.day);
   // unfinished quizzes still being played don't count yet
   rows.push(...stats(attempts.filter(a => a.done || a.day < d)));
-  const spRows = stats(spAtt.filter(a => a.done || weeks.some(w => w.week === a.week && spState(w) === "closed")));
+  const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
   const ledger = rs => `<table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
         <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
@@ -274,7 +277,9 @@ async function home() {
   let spHero = "";
   if (live) {
     const mine = spOf(live).find(a => a.player === p), st = spState(live);
-    const btn = st === "soon" ? `<p class="fine">Opens ${fmtIST(SP_OPEN(live.day))}.</p>`
+    const btn = p === SETTER ? `<p class="fine">You set this one, so you don't play it.</p>
+          <div class="actions"><button class="btn ghost" id="sp-setter">See questions and answers</button></div>`
+      : st === "soon" ? `<p class="fine">Opens ${fmtIST(SP_OPEN(live.day))}.</p>`
       : mine && mine.done ? `<div class="score"><span class="score-n">${total(mine)}</span><span class="score-of">/ ${outOf(mine)} points</span></div>
           <div class="actions"><button class="btn ghost" id="sp-mine">Review your answers</button></div>`
       : `<div class="actions"><button class="btn" id="${mine ? "sp-resume" : "sp-go"}">${mine ? `Continue ${SPECIAL}` : `Begin ${SPECIAL}`}</button></div>`;
@@ -365,6 +370,8 @@ async function home() {
       } catch (e) { sg.disabled = false; alertBox(`Couldn't start ${SPECIAL} (${e.code || e.message}). Check your connection and try again.`); }
     };
     if (sr) sr.onclick = () => play(mine);
+    const ss = document.getElementById("sp-setter");
+    if (ss) ss.onclick = () => reviewDay(live.day, spOf(live), live);
     if (sm) sm.onclick = () => review(mine, null, spOf(live));
   }
   $app.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => {
@@ -531,14 +538,14 @@ async function review(at, qs, list) {
 // answers for a finished day that this player didn't play
 async function reviewDay(d, list, sp) {
   header();
-  if (sp ? spState(sp) !== "closed" : d >= today()) return home();
+  if (sp ? spState(sp) !== "closed" && me() !== SETTER : d >= today()) return home();
   loading();
   const qs = sp ? await specialQuestions(sp.week) : await dayQuestions(d);
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">${sp ? `${SPECIAL} · ${dayDate(d)}` : `Day ${d + 1} · ${dayDate(d)}`}</div>
       <h1>The answers</h1>
-      <p class="lede">You didn't sail this one, but here's what was asked.</p>
+      <p class="lede">${sp && me() === SETTER ? "Your questions, with the crew's scores so far." : "You didn't sail this one, but here's what was asked."}</p>
       ${othersLine(list)}
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
     </section>
@@ -561,7 +568,7 @@ async function modHome() {
   catch (e) { $app.innerHTML = `<div class="notice">Can't reach the scoreboard (${esc(e.code || e.message)}).</div>`; return; }
   const { all, weeks, appeals } = data, d = today();
   const quizzes = [];
-  for (const w of weeks) if (spState(w) !== "soon") quizzes.push({ sp: w, label: `${SPECIAL} · ${dayDate(w.day)}`, list: all.filter(a => special(a) && a.week === w.week) });
+  for (const w of weeks) if (spState(w) !== "soon") quizzes.push({ sp: w, label: `${SPECIAL} · ${dayDate(w.day)}`, list: all.filter(a => special(a) && a.week === w.week && a.player !== SETTER) });
   for (let k = d; k >= 0 && k > d - 60; k--) quizzes.push({ day: k, label: `Day ${k + 1} · ${dayDate(k)}${k === d ? " (today)" : ""}`, list: all.filter(a => daily(a) && a.day === k) });
   const order = q => q.sp ? q.sp.day + 0.5 : q.day;
   quizzes.sort((x, y) => order(y) - order(x));
@@ -593,7 +600,7 @@ async function modQuiz(quiz) {
   header();
   loading();
   const { all, raw, appeals } = await loadAll();
-  const list = all.filter(a => quiz.sp ? special(a) && a.week === quiz.sp.week : daily(a) && a.day === quiz.day)
+  const list = all.filter(a => quiz.sp ? special(a) && a.week === quiz.sp.week && a.player !== SETTER : daily(a) && a.day === quiz.day)
     .filter(a => a.cur >= 0).sort((x, y) => PLAYERS.indexOf(x.player) - PLAYERS.indexOf(y.player));
   const qs = quiz.sp ? await specialQuestions(quiz.sp.week) : await dayQuestions(quiz.day);
   const rawOf = id => raw.find(a => a.id === id);
@@ -647,7 +654,7 @@ const oldRemoved = p => new Set(JSON.parse(localStorage.getItem(`magellan:cards-
 const missed = (all, p) => {
   const st = loadSrs(p), gone = oldRemoved(p), out = [];
   for (const a of all) {
-    if (a.player !== p || !a.done || !(daily(a) || special(a))) continue;
+    if (a.player !== p || !a.done || !(daily(a) || special(a)) || (special(a) && p === SETTER)) continue;
     a.ok.forEach((o, k) => {
       const id = `${a.id}:${k}`;
       if (o || gone.has(id) || (st[id] && st[id].removed)) return;
