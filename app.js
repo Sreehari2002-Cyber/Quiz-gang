@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215c";
-import { check, norm } from "./grade.js?v=20261215c";
+import { openStore } from "./store.js?v=20261215d";
+import { check, norm } from "./grade.js?v=20261215d";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -599,12 +599,14 @@ async function play(at) {
       </div>
       <div class="timer" id="tm"><div style="width:100%"></div></div>
       <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (at.mode === "hosted" ? "done" : ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
+      <div class="qgrid${q.img.length ? " has-pics" : ""}"><div class="qmain">
       ${cat(q.c)}
-      <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
+      <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div><div class="qpics">${pics(q)}</div>
       <form id="f" class="answer" autocomplete="off">
         <input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Enter</button></div>
-      </form>`;
+      </form></div></div>`;
+    document.body.dataset.page = "play";
     const $ans = document.getElementById("ans");
     $ans.focus();
     let doneQ = false;
@@ -675,6 +677,7 @@ function judgeList(appeals, p) {
 
 async function review(at, qs, list) {
   header();
+  document.body.dataset.page = "review";
   if (!at) return home();
   loading();
   let appeals = [];
@@ -727,6 +730,7 @@ async function review(at, qs, list) {
 // answers for a finished day that this player didn't play
 async function reviewDay(d, list, sp) {
   header();
+  document.body.dataset.page = "review";
   if (sp ? spState(sp) !== "closed" && me() !== SETTER : d >= today()) return home();
   loading();
   const qs = sp ? await specialQuestions(sp.week) : await dayQuestions(d);
@@ -965,7 +969,8 @@ function wireHosted(all, hosted, p) {
 }
 const confirmBox = t => window.confirm(t);
 async function hostedResults(hid, justDone = false) {
-  header(); loading();
+  header();
+  document.body.dataset.page = "hres"; loading();
   const { all, hosted } = await loadAll();
   const h = hosted.find(x => x.id === hid), p = me();
   if (!h) return home();
@@ -1010,11 +1015,12 @@ function hostForm() {
       <label class="fine">Picture (optional) <input type="file" accept="image/*" data-f="img"></label>
       <img class="hprev" hidden alt="">
     </li>`;
+  document.body.dataset.page = "host";
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">Host a quiz</div>
       <h1>Set a quiz for the crew</h1>
-      <p class="lede small">Same rules as the daily set: 60 seconds a question, points for speed, spelling forgiven, surnames accepted. You don't play your own quiz. Answers stay hidden until it closes.</p>
+      <p class="lede small">Same rules as the daily set: 60 seconds a question, points for speed, spelling forgiven, surnames accepted. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
     </section>
     <form id="hf" class="hform" autocomplete="off">
       <input class="hin" id="ht" placeholder="Title, e.g. Cricket World Cups" maxlength="60" required>
@@ -1068,6 +1074,7 @@ function hostForm() {
 }
 async function modHome() {
   header();
+  document.body.dataset.page = "mod";
   loading();
   let data;
   try { data = await loadAll(); }
@@ -1104,6 +1111,7 @@ async function modHome() {
 }
 async function modQuiz(quiz) {
   header();
+  document.body.dataset.page = "mod";
   loading();
   const { all, raw, appeals } = await loadAll();
   const list = all.filter(a => quiz.sp ? special(a) && a.week === quiz.sp.week && a.player !== SETTER : daily(a) && a.day === quiz.day)
@@ -1229,6 +1237,7 @@ function cardsBox(all, p) {
 }
 async function flashcards(all, p) {
   header();
+  document.body.dataset.page = "cards";
   loading("Shuffling the deck…");
   await syncSrs(p);
   const queue = missed(all, p).filter(c => isDue(c));

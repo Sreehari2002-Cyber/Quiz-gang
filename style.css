@@ -486,3 +486,33 @@ textarea.hin { resize: vertical; }
   .gpic .film-p { font-size: 18px; }
   .gpic .film-t:not(.small) { font-size: 48px; }
 }
+
+/* every screen on computers: full width (1180px), with its own layout where it helps */
+@media (min-width: 980px) {
+  main { max-width: 1180px; }
+  .top { padding-left: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); padding-right: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); }
+  /* quiz: question and answer on the left, pictures on the right */
+  body[data-page="play"] .qgrid { max-width: 860px; margin: 0 auto; }
+  body[data-page="play"] .qgrid.has-pics { max-width: none; }
+  .qgrid.has-pics .qmain { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cat pics" "q pics" "form pics"; column-gap: 48px; align-content: start; }
+  .qgrid.has-pics .qmain > .tag { grid-area: cat; justify-self: start; }
+  .qgrid.has-pics .q { grid-area: q; }
+  .qgrid.has-pics .qpics { grid-area: pics; }
+  .qgrid.has-pics form { grid-area: form; align-self: start; }
+  .qgrid.has-pics .pics img { max-height: 64vh; }
+  body[data-page="play"] .q { font-size: 28px; }
+  body[data-page="play"] .q.long { font-size: 22px; }
+  body[data-page="play"] .q.xlong { font-size: 18px; }
+  body[data-page="play"] .answer input { font-size: 22px; }
+  /* reviews: question cards in two columns */
+  body[data-page="review"] .review { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+  /* flashcards and hosted results: a comfortable reading width */
+  body[data-page="cards"] main > *, body[data-page="hres"] main > * { max-width: 900px; margin-left: auto; margin-right: auto; }
+  /* host a quiz: question on the left, answer and picture on the right */
+  body[data-page="host"] .hrow { grid-template-columns: 1.3fr 1fr; grid-template-rows: auto auto auto 1fr; column-gap: 20px; }
+  body[data-page="host"] .hrow > .kicker { grid-column: 1 / -1; }
+  body[data-page="host"] .hrow > textarea { grid-column: 1; grid-row: 2 / 5; min-height: 150px; }
+  body[data-page="host"] .hrow > :not(.kicker):not(textarea) { grid-column: 2; }
+  /* pick a name: crew in three columns */
+  .crew { grid-template-columns: repeat(3, 1fr); }
+}
