@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214j";
-import { check } from "./grade.js?v=20261214j";
+import { openStore } from "./store.js?v=20261214k";
+import { check } from "./grade.js?v=20261214k";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -115,6 +115,9 @@ function alertBox(msg) {
 function header() {
   const p = me();
   $who.innerHTML = p ? `<span class="who-name">${esc(p)}</span><button class="link" id="sw">Switch</button>` : "";
+  const lb = document.getElementById("lb");
+  lb.hidden = !p || p === MOD;
+  lb.onclick = () => leaderboard();
   if (p) document.getElementById("sw").onclick = async () => { localStorage.removeItem("quizgang:me"); await store.auth.signOut(); pick(); };
 }
 // light / dark toggle (the choice is remembered on this device)
@@ -342,11 +345,6 @@ async function home() {
         : `<p class="muted">Nobody has played today's set yet.</p>`}
     </section>
 
-    <section class="board-link">
-      <h2>Leaderboard</h2>
-      <p class="lede small">${weekRows[0] && weekRows[0].n ? `Leading this week: <b>${esc(weekRows[0].p)}</b> with ${weekRows[0].sum} points.` : "This week's table is still empty."}${champs.length ? ` Last week's champion: 👑 <b>${champs.map(esc).join(" and ")}</b>.` : ""}</p>
-      <div class="actions"><button class="btn" id="board">Open the leaderboard</button><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
-    </section>
     ${spTable}
 
     <section>
@@ -368,7 +366,6 @@ async function home() {
     catch (e) { go.disabled = false; alertBox(`Couldn't start the quiz (${e.code || e.message}). Check your connection and try again.`); }
   };
   if (re) re.onclick = () => play(mineToday);
-  document.getElementById("board").onclick = () => leaderboard();
   const fc = document.getElementById("cards");
   if (fc) fc.onclick = () => flashcards(all, p);
   $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
@@ -475,6 +472,7 @@ async function leaderboard(tab = "daily") {
     <section class="hero">
       <div class="kicker">Leaderboard</div>
       <h1>Who's leading the fleet</h1>
+      <div class="actions"><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
       <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
     </section>
     ${body}

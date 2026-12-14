@@ -284,3 +284,5 @@ button.link.name:hover { text-decoration: underline; color: var(--brass); }
 .lede.small { font-size: 17px; }
 .winners { list-style: none; margin: 14px 0 0; padding: 0; }
 .winners li { padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 1.45; }
+.top-left { display: flex; align-items: center; gap: 12px; }
+.lb[hidden] { display: none; }
