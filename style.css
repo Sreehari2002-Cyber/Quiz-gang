@@ -374,3 +374,6 @@ textarea.hin { resize: vertical; }
 .usmap .us-inset { fill: none; stroke: rgba(127,127,127,.35); stroke-width: 1; }
 [data-theme="dark"] .usmap .us-st { fill: #3a3833; stroke: #0e0e0f; } [data-theme="dark"] .usmap .us-hit { stroke: #0e0e0f; }
 .facts-s { margin: 6px 0; color: var(--ink-2); }
+.film-g { margin-top: 8px; color: var(--ink-2); font-size: 14px; letter-spacing: .02em; }
+.film-p { margin: 14px auto 0; max-width: 32em; font-size: 16px; line-height: 1.45; color: var(--ink-2); }
+.film-c { margin-top: 12px; font-size: 14px; color: var(--ink-2); }

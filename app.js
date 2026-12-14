@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214r";
-import { check, norm } from "./grade.js?v=20261214r";
+import { openStore } from "./store.js?v=20261214s";
+import { check, norm } from "./grade.js?v=20261214s";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1281,7 +1281,10 @@ function gameDeck(g, n) {
   return { next: () => { const i = d.shift(); localStorage.setItem(k, JSON.stringify(d)); if (!d.length) localStorage.removeItem(k); return i; } };
 }
 function gamePicture(g, it) {
-  if (g === "films") return `<div class="film"><div class="film-t">${esc(it.n)}</div></div>`;
+  if (g === "films") return `<div class="film"><div class="film-t">${esc(it.n)}</div>
+      ${it.g ? `<div class="film-g">${esc(it.g)}</div>` : ""}
+      ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}
+      ${it.c && it.c.length ? `<div class="film-c">Starring ${it.c.map(esc).join(", ")}</div>` : ""}</div>`;
   if (g === "states") {
     const all = gameCache.states, v = gameCache.statesView;
     return `<svg class="gmap usmap" viewBox="${v.view}" role="img" aria-label="US map with one state filled in"><path class="us-inset" d="${v.insets}"/>${all.map(x => `<path class="${x === it ? "us-hit" : "us-st"}" d="${x.d}"/>`).join("")}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="16"/>` : ""}</svg>`;
@@ -1293,7 +1296,7 @@ async function game(g) {
   const G = GAMES[g];
   loading();
   try {
-    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=4`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
+    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=5`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
   }
   catch (e) { $app.innerHTML = `<div class="notice">Couldn't load the game. Check your connection.</div>`; return; }
   const items = gameCache[g], deck = gameDeck(g, items.length);

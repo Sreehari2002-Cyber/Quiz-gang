@@ -191,6 +191,7 @@ for r in rows:
     if not r["Released_Year"].isdigit(): r["Released_Year"] = fix.get(r["Series_Title"], "")
 rows = [r for r in rows if r["Released_Year"]]
 rows.sort(key=lambda r: (-float(r["IMDB_Rating"]), -int(r["No_of_Votes"])))
-films = [{"n": r["Series_Title"], "y": int(r["Released_Year"]), "d": r["Director"], "r": float(r["IMDB_Rating"])} for r in rows[:500]]
+films = [{"n": r["Series_Title"], "y": int(r["Released_Year"]), "d": r["Director"], "r": float(r["IMDB_Rating"]),
+          "g": r["Genre"], "p": r["Overview"].strip(), "c": [r[k] for k in ("Star1", "Star2", "Star3") if r.get(k)]} for r in rows[:500]]
 json.dump({"items": films}, open(os.path.join(OUT, "films.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 print("films", len(films), films[-1])
