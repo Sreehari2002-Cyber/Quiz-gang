@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214p";
-import { check } from "./grade.js?v=20261214p";
+import { openStore } from "./store.js?v=20261214q";
+import { check, norm } from "./grade.js?v=20261214q";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -364,6 +364,7 @@ async function home() {
     ${judgeList(appeals, p)}
     ${hostedBox(all, hosted, p)}
     ${cardsBox(all, p)}
+    ${gamesBox()}
     <section>
       <h2>Today's log</h2>
       ${played(todays).length ? `<ol class="log">${played(todays).map(a => `<li class="${a.player === p ? "me" : ""}"><span>${esc(a.player)}</span><span class="num">${a.done ? total(a) : `<span class="muted">sailing…</span>`}</span></li>`).join("")}</ol>`
@@ -395,6 +396,7 @@ async function home() {
   wireHosted(all, hosted, p);
   const fc = document.getElementById("cards");
   if (fc) fc.onclick = () => flashcards(all, p);
+  $app.querySelectorAll("[data-game]").forEach(b => b.onclick = () => game(b.dataset.game));
   $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
     b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = true);
     try { await store.rule(b.dataset.id, b.dataset.rule, p); home(); }
@@ -1252,6 +1254,80 @@ async function flashcards(all, p) {
     };
   };
   show();
+}
+
+// ---------- practice games: unlimited, no timer, not on any leaderboard ----------
+// Map shapes come from Natural Earth and US Census outlines; films are IMDb's top 500 by rating (tools/games/build_games.py).
+const GAMES = {
+  states: { file: "states", title: "US states", ask: "Which US state is this?", blurb: "Name the state from its outline." },
+  straits: { file: "straits", title: "Straits", ask: "Which strait is marked?", blurb: "Name the strait shown in blue or ringed in red." },
+  seas: { file: "seas", title: "Seas", ask: "Which sea is this?", blurb: "Name the sea shown in blue." },
+  films: { file: "films", title: "Movie freak", ask: "What year was it released?", blurb: "IMDb's top 500 films. Type the release year." },
+};
+const gameCache = {};
+const gameBest = (g, v) => { const k = `magellan:game:${g}:best`; if (v != null) localStorage.setItem(k, v); return +(localStorage.getItem(k) || 0); };
+function gamesBox() {
+  return `<section>
+      <h2>Games</h2>
+      <p class="lede small">Practice as much as you like. No timer, no leaderboard.</p>
+      <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game-btn" data-game="${k}"><b>${esc(g.title)}</b><span>${esc(g.blurb)}</span>${gameBest(k) ? `<span class="fine">Best streak ${gameBest(k)}</span>` : ""}</button>`).join("")}</div>
+    </section>`;
+}
+// a shuffled deck per game, kept on this device, so nothing repeats until you've seen every one
+function gameDeck(g, n) {
+  const k = `magellan:game:${g}:deck`;
+  let d = JSON.parse(localStorage.getItem(k) || "[]").filter(i => i < n);
+  if (!d.length) { d = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } }
+  return { next: () => { const i = d.shift(); localStorage.setItem(k, JSON.stringify(d)); if (!d.length) localStorage.removeItem(k); return i; } };
+}
+function gamePicture(g, it) {
+  if (g === "films") return `<div class="film"><div class="film-t">${esc(it.n)}</div></div>`;
+  if (g === "states") return `<svg class="gmap shape" viewBox="0 0 300 300" role="img" aria-label="Outline of a state"><path d="${it.d}"/></svg>`;
+  return `<svg class="gmap" viewBox="0 0 ${it.w} ${it.h}" role="img" aria-label="Map"><rect width="${it.w}" height="${it.h}" class="gm-sea"/><path class="gm-land" d="${it.land}"/>${it.sea ? `<path class="gm-hit" d="${it.sea}"/>` : ""}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="${Math.max(10, it.w / 28)}"/>` : ""}</svg>`;
+}
+async function game(g) {
+  header();
+  const G = GAMES[g];
+  loading();
+  try { gameCache[g] = gameCache[g] || (await fetch(`data/games/${G.file}.json?v=1`).then(r => r.json())).items; }
+  catch (e) { $app.innerHTML = `<div class="notice">Couldn't load the game. Check your connection.</div>`; return; }
+  const items = gameCache[g], deck = gameDeck(g, items.length);
+  const names = new Set(items.flatMap(it => it.alts || [it.n]).map(norm));
+  let right = 0, played = 0, streak = 0, off = 0, guessed = 0;
+  const round = () => {
+    const it = items[deck.next()];
+    $app.innerHTML = `
+      <div class="qbar"><div class="kicker">${esc(G.title)}</div><button class="link back">Done</button></div>
+      <p class="fine gscore">${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}${g === "films" && guessed ? ` · average ${(off / guessed).toFixed(1)} years off` : ""}</p>
+      <div class="q">${esc(G.ask)}</div>
+      ${gamePicture(g, it)}
+      <form id="gf" class="answer" autocomplete="off">
+        <input type="text" id="gans" placeholder="${g === "films" ? "Year" : "Your answer"}" ${g === "films" ? 'inputmode="numeric" maxlength="4"' : ""} autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button><button class="btn" type="submit">Enter</button></div>
+      </form>
+      <div id="gres" hidden></div>`;
+    backBtns();
+    const $in = document.getElementById("gans"); $in.focus();
+    const finish = given => {
+      let ok, extra = "";
+      if (g === "films") {
+        const y = parseInt(given, 10), d = isNaN(y) ? null : Math.abs(y - it.y);
+        ok = d === 0; if (d != null) { off += d; guessed++; }
+        extra = d == null ? "" : d === 0 ? "" : ` · ${d} year${d === 1 ? "" : "s"} off`;
+      } else ok = check(given, { alts: it.alts, k: "entity" }, names);
+      played++; if (ok) { right++; streak++; if (streak > gameBest(g)) gameBest(g, streak); } else streak = 0;
+      document.getElementById("gf").hidden = true;
+      const r = document.getElementById("gres"); r.hidden = false;
+      r.innerHTML = `<div class="verdict ${ok ? "hit" : "miss"}">${ok ? "Correct" : given ? "Wrong" : "Passed"}${extra}</div>
+        <div class="ans">Answer <b>${esc(g === "films" ? String(it.y) : it.n)}</b>${g === "films" ? ` <span class="full">(${esc(it.n)}, ${esc(it.d)}, IMDb ${it.r})</span>` : ""}</div>
+        ${given && !ok ? `<div class="given">You said <b>${esc(given)}</b></div>` : ""}
+        <div class="actions"><button class="btn" id="gnext">Next</button></div>`;
+      const nx = document.getElementById("gnext"); nx.focus(); nx.onclick = round;
+    };
+    document.getElementById("gf").onsubmit = e => { e.preventDefault(); const v = $in.value.trim(); if (v) finish(v); };
+    document.getElementById("gskip").onclick = () => finish("");
+  };
+  round();
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

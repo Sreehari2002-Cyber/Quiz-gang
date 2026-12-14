@@ -1,0 +1,148 @@
+"""Build data/games/*.json for the practice games (map shapes + film years).
+Inputs (downloaded once): Natural Earth marine polys + 10m/50m land (public domain),
+PublicaMundi us-states.json, imdb_top_1000.csv. Usage: build_games.py SRC_DIR SITE_DIR"""
+import csv, json, math, sys, os
+from shapely.geometry import shape, box, Point, mapping
+from shapely.affinity import translate
+from shapely.ops import unary_union
+from shapely import make_valid
+
+SRC, SITE = sys.argv[1], sys.argv[2]
+OUT = os.path.join(SITE, "data", "games"); os.makedirs(OUT, exist_ok=True)
+
+def path_of(geom, fx, fy, nd=1):
+    """SVG path d for a (multi)polygon using projector functions fx, fy."""
+    polys = [geom] if geom.geom_type == "Polygon" else [g for g in getattr(geom, "geoms", []) if g.geom_type == "Polygon"]
+    out = []
+    for p in polys:
+        for ring in [p.exterior, *p.interiors]:
+            pts = [(round(fx(x, y), nd), round(fy(x, y), nd)) for x, y in ring.coords]
+            ded = [pts[0]] + [q for a, q in zip(pts, pts[1:]) if q != a]
+            if len(ded) < 3: continue
+            out.append("M" + "L".join(f"{x:g} {y:g}" for x, y in ded) + "Z")
+    return "".join(out)
+
+def polys_only(g):
+    if g.is_empty: return g
+    if g.geom_type in ("Polygon", "MultiPolygon"): return g
+    return unary_union([x for x in getattr(g, "geoms", []) if x.geom_type in ("Polygon", "MultiPolygon")]) if hasattr(g, "geoms") else g
+
+# ---------- US states: silhouettes ----------
+us = json.load(open(os.path.join(SRC, "us.json")))
+states = []
+for f in us["features"]:
+    n = f["properties"]["name"]
+    if n == "Puerto Rico": continue
+    g = shape(f["geometry"])
+    if n == "Alaska":   # Aleutians cross 180°: bring the far-west islands next to the rest
+        g = unary_union([translate(p, -360 if p.bounds[0] > 0 else 0) for p in (g.geoms if hasattr(g, "geoms") else [g])])
+    x0, y0, x1, y1 = g.bounds
+    k = math.cos(math.radians((y0 + y1) / 2))
+    w, h = (x1 - x0) * k, (y1 - y0)
+    s = 280 / max(w, h)
+    tol = max(w, h) / 600
+    g2 = g.simplify(tol / max(k, .3), preserve_topology=True)
+    ox, oy = (300 - w * s) / 2, (300 - h * s) / 2
+    d = path_of(g2, lambda x, y: ox + (x - x0) * k * s, lambda x, y: oy + (y1 - y) * s)
+    alts = [n]
+    if n == "District of Columbia": alts += ["Washington DC", "DC", "Washington D.C."]
+    states.append({"n": n, "alts": alts, "d": d})
+json.dump({"view": "0 0 300 300", "items": states}, open(os.path.join(OUT, "states.json"), "w"), separators=(",", ":"))
+print("states", len(states), os.path.getsize(os.path.join(OUT, "states.json")))
+
+# ---------- water: straits and seas highlighted on a cropped map ----------
+mar = json.load(open(os.path.join(SRC, "marine.geojson")))["features"]
+land10 = [make_valid(shape(f["geometry"])) for f in json.load(open(os.path.join(SRC, "land10.geojson")))["features"]]
+land50 = [make_valid(shape(f["geometry"])) for f in json.load(open(os.path.join(SRC, "land50.geojson")))["features"]]
+
+RENAME = {"Estrecho de Magellanes": "Strait of Magellan", "Karskiye Strait": "Kara Strait", "Selat Bali": "Bali Strait",
+          "La Pérouse Strait": "La Perouse Strait", "Øresund": "Oresund", "Bo Hai": "Bohai Sea", "Straits of Florida": "Straits of Florida"}
+SKIP = {"Selat Dampier", "Matochkin Shar Strait", "Dmitriy Laptev Strait", "Vil'kitskogo Strait", "Fury and Hecla Strait",
+        "Prince of Wales Strait", "M'Clure Strait", "Inner Seas", "Inner Sea", "Davis Sea", "Scotia Sea", "Drake Passage", "Luzon Strait"}
+EXTRA_STRAITS = {"Mozambique Channel", "English Channel", "Yucatan Channel", "Drake Passage", "Dardanelles", "Bristol Channel", "Øresund", "Kattegat"}
+ALTS = {"Sea of Japan": ["Japan", "East Sea"], "Bosporus": ["Bosphorus", "Istanbul Strait"], "Bab el Mandeb": ["Bab-el-Mandeb", "Mandeb"],
+        "Dardanelles": ["Hellespont", "Canakkale"], "Oresund": ["Sound", "Oresund", "Øresund"], "Bohai Sea": ["Bohai", "Bo Hai", "Gulf of Bohai"],
+        "Laccadive Sea": ["Lakshadweep Sea", "Laccadive"], "Strait of Magellan": ["Magellan", "Magellan Strait"], "La Perouse Strait": ["La Perouse", "Soya Strait"],
+        "Tatar Strait": ["Strait of Tartary", "Tartary", "Tatar"], "English Channel": ["La Manche", "English"], "Drake Passage": ["Drake"],
+        "Korea Strait": ["Korea", "Tsushima Strait"], "Strait of Dover": ["Dover", "Pas de Calais"], "Salish Sea": ["Salish"]}
+POINTS = [  # famous straits too narrow for Natural Earth: name, lon, lat
+    ("Strait of Hormuz", 56.4, 26.55), ("Bering Strait", -168.9, 65.8), ("Strait of Dover", 1.45, 51.0),
+    ("Strait of Messina", 15.62, 38.2), ("Strait of Bonifacio", 9.25, 41.35), ("Strait of Otranto", 18.9, 40.2),
+    ("Kerch Strait", 36.6, 45.3), ("Sunda Strait", 105.85, -5.95), ("Lombok Strait", 115.75, -8.6),
+    ("Strait of Juan de Fuca", -123.6, 48.25), ("Strait of Sicily", 11.6, 37.2), ("Strait of Tiran", 34.45, 27.97),
+    ("Skagerrak", 9.0, 57.9), ("Strait of Georgia", -123.7, 49.3),
+    ("Drake Passage", -65.0, -58.5, 16), ("Luzon Strait", 121.0, 20.6, 8)]
+
+def core_alts(n):
+    a = [n]
+    for pre in ("Strait of ", "Straits of ", "Sea of "):
+        if n.startswith(pre): a.append(n[len(pre):])
+    for suf in (" Strait", " Sea", " Channel", " Passage"):
+        if n.endswith(suf): a.append(n[: -len(suf)])
+    return a + ALTS.get(n, [])
+
+def render(name, geom, kind, pt=None, minspan=None):
+    if geom is not None:
+        x0, y0, x1, y1 = geom.bounds
+    else:
+        x0 = x1 = pt[0]; y0 = y1 = pt[1]
+    shift = x1 - x0 > 180
+    if shift:  # crosses 180°: work in 0..360
+        geom = unary_union([translate(p, 360 if p.bounds[0] < 0 else 0) for p in geom.geoms]) if hasattr(geom, "geoms") else geom
+        x0, y0, x1, y1 = geom.bounds
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    k = math.cos(math.radians(max(-72, min(72, cy))))
+    span = max((x1 - x0) * k, y1 - y0)
+    span = max(span * 1.5, minspan or (5 if kind == "strait" else 8))
+    hw, hh = span / k / 2 * 1.25, span / 2      # a little wider than tall
+    bx = box(cx - hw, max(-89, cy - hh), cx + hw, min(89, cy + hh))
+    src = land10 if span < 30 else land50
+    parts = []
+    for L in src:
+        for dx in ((0, 360) if shift or bx.bounds[2] > 180 else (0,)) + ((-360,) if bx.bounds[0] < -180 else ()):
+            Lb = translate(L, dx) if dx else L
+            if Lb.intersects(bx): parts.append(polys_only(Lb.intersection(bx)))
+    land = unary_union(parts) if parts else None
+    W = 400; H = round(W * (bx.bounds[3] - bx.bounds[1]) / ((bx.bounds[2] - bx.bounds[0]) * k))
+    sx = W / ((bx.bounds[2] - bx.bounds[0]) * k)
+    fx = lambda x, y: (x - bx.bounds[0]) * k * sx
+    fy = lambda x, y: (bx.bounds[3] - y) * sx
+    tol = span / 320
+    item = {"n": name, "alts": list(dict.fromkeys(core_alts(name))), "w": W, "h": H}
+    item["land"] = path_of(land.simplify(tol, preserve_topology=True), fx, fy) if land is not None and not land.is_empty else ""
+    if geom is not None:
+        g = polys_only(geom.intersection(bx))
+        item["sea"] = path_of(g.simplify(tol / 2, preserve_topology=True), fx, fy)
+        # small areas also get a ring so they're easy to spot
+        if g.area / bx.area < 0.02:
+            c = g.representative_point(); item["ring"] = [round(fx(c.x, c.y), 1), round(fy(c.x, c.y), 1)]
+    else:
+        item["ring"] = [round(fx(*pt), 1), round(fy(*pt), 1)]
+    return item
+
+straits, seas = [], []
+for f in mar:
+    p = f["properties"]; n = p["name"]; c = p["featurecla"]
+    if not n or n in SKIP: continue
+    if c == "strait" or n in EXTRA_STRAITS: kind = "strait"
+    elif c == "sea": kind = "sea"
+    else: continue
+    g = make_valid(shape(f["geometry"]))
+    it = render(RENAME.get(n, n), g, kind)
+    (straits if kind == "strait" else seas).append(it)
+for n, x, y, *sp in POINTS: straits.append(render(n, None, "strait", (x, y), sp[0] if sp else None))
+for nm, lst in (("straits", straits), ("seas", seas)):
+    fn = os.path.join(OUT, nm + ".json")
+    json.dump({"items": lst}, open(fn, "w"), separators=(",", ":"))
+    print(nm, len(lst), os.path.getsize(fn))
+
+# ---------- films: IMDb top 500 by rating, then votes ----------
+rows = list(csv.DictReader(open(os.path.join(SRC, "top1000.csv"), encoding="utf-8")))
+fix = {"Apollo 13": "1995"}
+for r in rows:
+    if not r["Released_Year"].isdigit(): r["Released_Year"] = fix.get(r["Series_Title"], "")
+rows = [r for r in rows if r["Released_Year"]]
+rows.sort(key=lambda r: (-float(r["IMDB_Rating"]), -int(r["No_of_Votes"])))
+films = [{"n": r["Series_Title"], "y": int(r["Released_Year"]), "d": r["Director"], "r": float(r["IMDB_Rating"])} for r in rows[:500]]
+json.dump({"items": films}, open(os.path.join(OUT, "films.json"), "w"), separators=(",", ":"), ensure_ascii=False)
+print("films", len(films), films[-1])
