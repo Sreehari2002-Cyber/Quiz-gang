@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214g";
-import { check } from "./grade.js?v=20261214g";
+import { openStore } from "./store.js?v=20261214h";
+import { check } from "./grade.js?v=20261214h";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -90,7 +90,7 @@ const untilNext = () => {
   return h ? `${h} h ${m} min` : `${m} min`;
 };
 async function shard(i) {
-  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}g`).then(r => r.json()));
+  if (!shardCache.has(i)) shardCache.set(i, fetch(`data/q/${i}.json?v=${meta.n}h`).then(r => r.json()));
   return shardCache.get(i);
 }
 async function question(id) {

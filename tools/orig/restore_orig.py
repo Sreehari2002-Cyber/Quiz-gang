@@ -15,6 +15,10 @@ ANS = {}
 for l in open(f"{HERE}/answers.tsv", encoding="utf-8"):
     if l.strip():
         p = l.rstrip("\n").split("\t"); ANS[int(p[0])] = p
+SUB = {}
+for l in open(f"{HERE}/sublines.tsv", encoding="utf-8"):
+    if l.strip():
+        p = l.rstrip("\n").split("\t"); SUB[int(p[0])] = (p[1], [x for x in (p[2] if len(p) > 2 else "").split(";") if x])
 n_sh = len(glob.glob(f"{SITE}/data/q/*.json")); SH = 500
 out = []
 for s in range(n_sh): out += json.load(open(f"{SITE}/data/q/{s}.json", encoding="utf-8"))
@@ -57,6 +61,11 @@ for k, i in enumerate(order):
         pic_lost = it["qi"] and not r[6] and re.search(r"\b(pic|picture|image|shown|visual|seen here|photo)", text, re.I)
         if part or pic_lost:
             text += "\n\nType only the answer to: " + rw; stats["directive"] += 1
+    # sublines.tsv (position, line, extra alts ';'): the card's own question line, or a plain pointer
+    # such as "Type only X." / "Type any one of them.", so the hint never gives a clue (user asked 14 Dec 2026)
+    if k in SUB and "\n\nType only the answer to: " in text:
+        text = text.rsplit("\n\n", 1)[0] + "\n\n" + SUB[k][0]
+        r[2] = list(dict.fromkeys(r[2] + SUB[k][1]))
     r[0] = text; stats["orig"] += 1
     # multi-part card: keep the card's full answer (shown in brackets after the asked part)
     if "\n\nType " in text:
