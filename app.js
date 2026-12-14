@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215a";
-import { check, norm } from "./grade.js?v=20261215a";
+import { openStore } from "./store.js?v=20261215b";
+import { check, norm } from "./grade.js?v=20261215b";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -558,10 +558,13 @@ async function leaderboard(tab = "daily") {
       <div class="kicker">Leaderboard</div>
       <h1>Who's leading the fleet</h1>
       <div class="actions"><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
-      <div class="tabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab" role="tab" aria-selected="${tab.split(":")[0] === k}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
     </section>
-    ${body}
+    <div class="lbgrid">
+      <div class="tabs lbtabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab" role="tab" aria-selected="${tab.split(":")[0] === k}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
+      <div class="lbbody${tab === "weekly" ? " two" : ""}">${body}</div>
+    </div>
     <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`;
+  document.body.dataset.page = "lb";
   $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => leaderboard(b.dataset.tab));
   $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
   $app.querySelectorAll("[data-hres]").forEach(b => b.onclick = () => hostedResults(b.dataset.hres));
@@ -1321,6 +1324,7 @@ function gameDeck(g, n) {
 function gamePicture(g, it) {
   if (g === "elements") return `<div class="film el"><div class="el-z">${it.z}</div><div class="el-l">Atomic number</div>
       <dl class="el-f"><dt>Discovered</dt><dd>${esc(it.y)}</dd><dt>Named after</dt><dd>${esc(it.why)}</dd></dl></div>`;
+  if (g === "animals") return `<img class="ganimal" src="data/games/animals/${it.img}" alt="A wild animal">`;
   if (g === "flags") return `<img class="gflag" src="data/games/flags/${it.f}.webp" alt="A flag">`;
   if (g === "films" || g === "books") return `<div class="film"><div class="film-t${String(it.y).length > 6 ? " small" : ""}">${esc(String(it.y))}</div>
       ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}</div>`;
@@ -1349,7 +1353,7 @@ async function game(g) {
       <div class="q">${esc(G.ask)}</div>
       ${gamePicture(g, it)}
       <form id="gf" class="answer" autocomplete="off">
-        <input type="text" id="gans" placeholder="${g === "films" ? "Film name" : g === "books" ? "Title" : "Your answer"}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <input type="text" id="gans" placeholder="${g === "films" ? "Film name" : g === "books" ? "Title" : g === "animals" ? "Animal name" : "Your answer"}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form>
       <div id="gres" hidden></div>`;
@@ -1369,6 +1373,7 @@ async function game(g) {
         <div class="facts-s">${it.o ? `Won <b>${it.o} Oscar${it.o === 1 ? "" : "s"}</b>` : "No Oscar wins"}${it.on ? ` from ${it.on} nomination${it.on === 1 ? "" : "s"}` : ""} · IMDb ${it.r}</div>
         ${it.ow ? `<ul class="oscars">${it.ow.map(w => { const [k, ...v] = w.split(": "); return `<li><b>${esc(k)}</b>${v.length ? ` · ${esc(v.join(": "))}` : ""}</li>`; }).join("")}</ul>` : ""}` : ""}
         ${g === "books" ? `<div class="facts-s">By <b>${esc(it.a)}</b></div>` : g === "elements" ? `<div class="facts-s">Symbol <b>${esc(it.s)}</b></div>` : g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : ""}
+        ${g === "animals" ? `<p class="trivia">${esc(it.t)}</p><div class="credit">Photo: <a href="${esc(it.src)}" target="_blank" rel="noopener">${esc(it.cr)}</a></div>` : ""}
         ${given && !ok ? `<div class="given">You said <b>${esc(given)}</b></div>` : ""}
         <div class="actions"><button class="btn" id="gnext">Next</button></div>`;
       const nx = document.getElementById("gnext"); nx.focus(); nx.onclick = round;

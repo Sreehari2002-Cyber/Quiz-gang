@@ -441,3 +441,29 @@ textarea.hin { resize: vertical; }
 @media (max-width: 520px) { .pane { padding: 2px 14px 8px; margin: 0 -6px; } .hometabs { top: 62px; } }
 .pane > section:first-child:not(.hero) { padding-top: 26px; }
 [data-theme="dark"] .htab[aria-selected="true"] .hbadge { background: #111; color: var(--tc); }
+
+/* wild animals game */
+.ganimal { display: block; width: 100%; max-width: 520px; max-height: 60vh; object-fit: contain; margin: 18px auto; border-radius: 10px; background: rgba(127,127,127,.08); }
+.trivia { margin: 10px 0 4px; line-height: 1.5; }
+.credit { font-size: .78em; opacity: .6; margin-top: 6px; }
+.credit a { color: inherit; }
+
+/* leaderboard page: tabs sit under the title on phones, as a sidebar on computers */
+.lbgrid { margin-top: 18px; }
+.lbtabs { margin-top: 0; }
+.lbbody > section:first-child { padding-top: 18px; }
+@media (min-width: 980px) {
+  body[data-page="lb"] main { max-width: 1180px; }
+  body[data-page="lb"] .top { padding-left: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); padding-right: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); }
+  .lbgrid { display: grid; grid-template-columns: 230px 1fr; gap: 32px; align-items: start; margin-top: 10px; }
+  .lbtabs { flex-direction: column; gap: 6px; padding: 6px; position: sticky; top: 90px; }
+  .lbtabs .tab { flex: none; text-align: left; padding: 13px 16px; font-size: 16px; }
+  .lbbody { background: var(--card); border-radius: 16px; padding: 6px 36px 20px; min-height: 50vh; }
+  .lbbody > section { margin-top: 0; padding-top: 24px; }
+  body[data-page="lb"] .hero { display: grid; grid-template-columns: 1fr auto; align-items: end; padding-bottom: 8px; }
+  body[data-page="lb"] .hero .kicker { grid-column: 1 / -1; }
+  body[data-page="lb"] .hero h1, body[data-page="lb"] .hero .actions { margin-bottom: 0; }
+  .lbbody.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+  .lbbody .ledger td { font-size: 18px; padding: 15px 10px; }
+  .lbbody .ledger th { font-size: 12px; }
+}
