@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214w";
-import { check, norm } from "./grade.js?v=20261214w";
+import { openStore } from "./store.js?v=20261214x";
+import { check, norm } from "./grade.js?v=20261214x";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1263,7 +1263,7 @@ const GAMES = {
   straits: { file: "straits", title: "Straits", ask: "Which strait is marked?", blurb: "Name the strait shown in blue or ringed in red." },
   seas: { file: "seas", title: "Seas", ask: "Which sea is this?", blurb: "Name the sea shown in blue." },
   flags: { file: "flags", title: "Flags", ask: "Whose flag is this?", blurb: "Name the country from its flag." },
-  films: { file: "films", title: "Movie freak", ask: "What year was it released?", blurb: "IMDb's top 500 films. Type the release year." },
+  films: { file: "films", title: "Movie freak", ask: "Which film is this?", blurb: "IMDb's top 500 films. Name the film from its year and story." },
 };
 const gameCache = {};
 const gameBest = (g, v) => { const k = `magellan:game:${g}:best`; if (v != null) localStorage.setItem(k, v); return +(localStorage.getItem(k) || 0); };
@@ -1285,10 +1285,8 @@ function gameDeck(g, n) {
 }
 function gamePicture(g, it) {
   if (g === "flags") return `<img class="gflag" src="data/games/flags/${it.f}.webp" alt="A flag">`;
-  if (g === "films") return `<div class="film"><div class="film-t">${esc(it.n)}</div>
-      ${it.g ? `<div class="film-g">${esc(it.g)}</div>` : ""}
-      ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}
-      ${it.c && it.c.length ? `<div class="film-c">Starring ${it.c.map(esc).join(", ")}</div>` : ""}</div>`;
+  if (g === "films") return `<div class="film"><div class="film-t">${it.y}</div>
+      ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}</div>`;
   if (g === "states") {
     const all = gameCache.states, v = gameCache.statesView;
     return `<svg class="gmap usmap" viewBox="${v.view}" role="img" aria-label="US map with one state filled in"><path class="us-inset" d="${v.insets}"/>${all.map(x => `<path class="${x === it ? "us-hit" : "us-st"}" d="${x.d}"/>`).join("")}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="16"/>` : ""}</svg>`;
@@ -1300,21 +1298,21 @@ async function game(g) {
   const G = GAMES[g];
   loading();
   try {
-    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=7`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
+    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=8`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
   }
   catch (e) { $app.innerHTML = `<div class="notice">Couldn't load the game. Check your connection.</div>`; return; }
   const items = gameCache[g], deck = gameDeck(g, items.length);
   const names = new Set(items.flatMap(it => it.alts || [it.n]).map(norm));
-  let right = 0, played = 0, streak = 0, off = 0, guessed = 0;
+  let right = 0, played = 0, streak = 0;
   const round = () => {
     const it = items[deck.next()];
     $app.innerHTML = `
       <div class="qbar"><div class="kicker">${esc(G.title)}</div><button class="link back">Done</button></div>
-      <p class="fine gscore">${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}${g === "films" && guessed ? ` · average ${(off / guessed).toFixed(1)} years off` : ""}</p>
+      <p class="fine gscore">${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}</p>
       <div class="q">${esc(G.ask)}</div>
       ${gamePicture(g, it)}
       <form id="gf" class="answer" autocomplete="off">
-        <input type="text" id="gans" placeholder="${g === "films" ? "Year" : "Your answer"}" ${g === "films" ? 'inputmode="numeric" maxlength="4"' : ""} autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <input type="text" id="gans" placeholder="${g === "films" ? "Film name" : "Your answer"}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form>
       <div id="gres" hidden></div>`;
@@ -1322,17 +1320,15 @@ async function game(g) {
     const $in = document.getElementById("gans"); $in.focus();
     const finish = given => {
       let ok, extra = "";
-      if (g === "films") {
-        const y = parseInt(given, 10), d = isNaN(y) ? null : Math.abs(y - it.y);
-        ok = d === 0; if (d != null) { off += d; guessed++; }
-        extra = d == null ? "" : d === 0 ? "" : ` · ${d} year${d === 1 ? "" : "s"} off`;
-      } else ok = check(given, { alts: it.alts, k: "entity" }, names);
+      ok = check(given, { alts: it.alts || [it.n], k: "entity" }, names);
       played++; if (ok) { right++; streak++; if (streak > gameBest(g)) gameBest(g, streak); } else streak = 0;
       document.getElementById("gf").hidden = true;
       const r = document.getElementById("gres"); r.hidden = false;
       r.innerHTML = `<div class="verdict ${ok ? "hit" : "miss"}">${ok ? "Correct" : given ? "Wrong" : "Passed"}${extra}</div>
-        <div class="ans">Answer <b>${esc(g === "films" ? String(it.y) : it.n)}</b></div>
+        <div class="ans">Answer <b>${esc(it.n)}</b>${it.en ? ` <span class="full">(${esc(it.en)})</span>` : ""}</div>
         ${g === "films" ? `<div class="facts-s">Directed by <b>${esc(it.d)}</b></div>
+        ${it.c && it.c.length ? `<div class="facts-s">Starring <b>${it.c.map(esc).join(", ")}</b></div>` : ""}
+        <div class="facts-s">${esc(it.g)}</div>
         <div class="facts-s">${it.o ? `Won <b>${it.o} Oscar${it.o === 1 ? "" : "s"}</b>` : "No Oscar wins"}${it.on ? ` from ${it.on} nomination${it.on === 1 ? "" : "s"}` : ""} · IMDb ${it.r}</div>
         ${it.ow ? `<ul class="oscars">${it.ow.map(w => { const [k, ...v] = w.split(": "); return `<li><b>${esc(k)}</b>${v.length ? ` · ${esc(v.join(": "))}` : ""}</li>`; }).join("")}</ul>` : ""}` : ""}
         ${g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : ""}

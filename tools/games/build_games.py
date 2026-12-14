@@ -240,5 +240,56 @@ for f in films:
     rank = lambda w: next((i for i, o in enumerate(ORDER) if w == o or w.startswith(o + ":")), 99)
     if hit and hit[2]: f["ow"] = sorted(hit[2], key=rank)
 print("films with Oscar wins", sum(1 for f in films if f["o"]))
+# the answer is now the film's name: accept the English title of foreign films, and the part after a colon
+ENGLISH = {"Il buono, il brutto, il cattivo": "The Good, the Bad and the Ugly", "Cidade de Deus": "City of God", "Sen to Chihiro no kamikakushi": "Spirited Away",
+    "La vita è bella": "Life Is Beautiful", "Gisaengchung": "Parasite", "Shichinin no samurai": "Seven Samurai", "Seppuku": "Harakiri",
+    "Léon": "Leon: The Professional", "Hotaru no haka": "Grave of the Fireflies", "Nuovo Cinema Paradiso": "Cinema Paradiso", "Oldeuboi": "Oldboy",
+    "Mononoke-hime": "Princess Mononoke", "Kimi no na wa.": "Your Name", "Capharnaüm": "Capernaum", "Tengoku to jigoku": "High and Low",
+    "Jagten": "The Hunt", "Per qualche dollaro in più": "For a Few Dollars More", "Jodaeiye Nader az Simin": "A Separation",
+    "Ladri di biciclette": "Bicycle Thieves", "M - Eine Stadt sucht einen Mörder": "M", "Babam ve Oglum": "My Father and My Son",
+    "Ikiru": "To Live", "Bacheha-Ye aseman": "Children of Heaven", "Idi i smotri": "Come and See", "Hauru no ugoku shiro": "Howl's Moving Castle",
+    "Der Untergang": "Downfall", "Tonari no Totoro": "My Neighbor Totoro", "El secreto de sus ojos": "The Secret in Their Eyes",
+    "Det sjunde inseglet": "The Seventh Seal", "Yôjinbô": "Yojimbo", "Smultronstället": "Wild Strawberries", "Eskiya": "The Bandit",
+    "Tôkyô monogatari": "Tokyo Story", "Mandariinid": "Tangerines", "Du rififi chez les hommes": "Rififi", "Höstsonaten": "Autumn Sonata",
+    "Dom za vesanje": "Time of the Gypsies", "Relatos salvajes": "Wild Tales", "Kaze no tani no Naushika": "Nausicaa of the Valley of the Wind",
+    "La haine": "Hate", "Contratiempo": "The Invisible Guest", "Salinui chueok": "Memories of Murder", "Fa yeung nin wah": "In the Mood for Love",
+    "Ah-ga-ssi": "The Handmaiden", "Les quatre cents coups": "The 400 Blows", "Trois couleurs: Rouge": "Three Colors: Red",
+    "Portrait de la jeune fille en feu": "Portrait of a Lady on Fire", "Chung Hing sam lam": "Chungking Express",
+    "La leggenda del pianista sull'oceano": "The Legend of 1900", "Fanny och Alexander": "Fanny and Alexander",
+    "Das Cabinet des Dr. Caligari": "The Cabinet of Dr. Caligari", "Le salaire de la peur": "The Wages of Fear", "La battaglia di Algeri": "The Battle of Algiers",
+    "Crna macka, beli macor": "Black Cat, White Cat", "Okuribito": "Departures", "Koe no katachi": "A Silent Voice",
+    "La passion de Jeanne d'Arc": "The Passion of Joan of Arc", "Kumonosu-jô": "Throne of Blood", "Kis Uykusu": "Winter Sleep", "Le samouraï": "Le Samourai",
+    "Le notti di Cabiria": "Nights of Cabiria", "Zerkalo": "Mirror", "Shin seiki Evangelion Gekijô-ban: Air/Magokoro wo, kimi ni": "The End of Evangelion",
+    "Ôkami kodomo no Ame to Yuki": "Wolf Children", "Taegukgi hwinalrimyeo": "Brotherhood of War", "Kakushi-toride no san-akunin": "The Hidden Fortress",
+    "La Grande Illusion": "Grand Illusion", "Ivanovo detstvo": "Ivan's Childhood", "Viskningar och rop": "Cries and Whispers",
+    "El ángel exterminador": "The Exterminating Angel", "Dà hóng denglong gaogao guà": "Raise the Red Lantern", "Jungfrukällan": "The Virgin Spring",
+    "Ba wang bie ji": "Farewell My Concubine", "Yip Man": "Ip Man", "Per un pugno di dollari": "A Fistful of Dollars", "Tenkû no shiro Rapyuta": "Castle in the Sky",
+    "Kôkaku Kidôtai": "Ghost in the Shell", "Mou gaan dou": "Infernal Affairs", "Serbuan maut 2: Berandal": "The Raid 2", "8½": "Eight and a Half",
+    "Le scaphandre et le papillon": "The Diving Bell and the Butterfly", "Tropa de Elite": "Elite Squad", "Tropa de Elite 2: O Inimigo Agora é Outro": "Elite Squad 2",
+    "Festen": "The Celebration", "Mar adentro": "The Sea Inside", "Bom Yeoareum Gaeul Gyeoul Geurigo Bom": "Spring, Summer, Fall, Winter... and Spring",
+    "Der Himmel über Berlin": "Wings of Desire", "Les diaboliques": "Diabolique", "Pâfekuto burû": "Perfect Blue", "Bronenosets Potemkin": "Battleship Potemkin",
+    "Bin-jip": "3-Iron", "Darbareye Elly": "About Elly", "Yeopgijeogin geunyeo": "My Sassy Girl", "Vozvrashchenie": "The Return",
+    "Kaguyahime no monogatari": "The Tale of the Princess Kaguya", "Central do Brasil": "Central Station", "Au revoir les enfants": "Goodbye, Children",
+    "Vivre sa vie: Film en douze tableaux": "My Life to Live", "Il conformista": "The Conformist", "La règle du jeu": "The Rules of the Game",
+    "Låt den rätte komma in": "Let the Right One In", "Rashômon": "Rashomon", "Das Boot": "The Boat", "Amores perros": "Love's a Bitch",
+    "Incendies": "Scorched", "La dolce vita": "The Sweet Life", "La Strada": "The Road"}
+EXTRA = {"8½": ["8 1/2", "Otto e mezzo"], "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb": ["Dr Strangelove"],
+    "Star Wars": ["Star Wars: A New Hope", "A New Hope"], "WALL·E": ["Wall-E", "Walle"], "Sunset Blvd.": ["Sunset Boulevard"], "Se7en": ["Seven"],
+    "Léon": ["Leon", "The Professional"], "Amélie": ["Amelie"], "Shin seiki Evangelion Gekijô-ban: Air/Magokoro wo, kimi ni": ["Evangelion"],
+    "Baahubali 2: The Conclusion": ["Bahubali 2", "Baahubali 2"], "Bãhubali: The Beginning": ["Bahubali", "Baahubali"], "K.G.F: Chapter 1": ["KGF"],
+    "Munna Bhai M.B.B.S.": ["Munna Bhai MBBS"], "Kill Bill: Vol. 1": ["Kill Bill 1", "Kill Bill Volume 1"], "Kill Bill: Vol. 2": ["Kill Bill 2", "Kill Bill Volume 2"]}
+from collections import Counter
+heads = Counter(f["n"].split(":")[0].strip() for f in films)
+for f in films:
+    n = f["n"]; alts = [n]
+    if n in ENGLISH: alts.append(ENGLISH[n]); f["en"] = ENGLISH[n]
+    for t in list(alts):
+        if ":" in t:
+            head, tail = t.split(":", 1)
+            tail = tail.strip().split(" - ")[-1].strip()
+            if len(tail) > 3: alts.append(tail)
+            if heads[head.strip()] == 1 and len(head.strip()) > 3: alts.append(head.strip())
+        if " - " in t: alts.append(t.split(" - ")[-1].strip())
+    f["alts"] = list(dict.fromkeys(alts + EXTRA.get(n, [])))
 json.dump({"items": films}, open(os.path.join(OUT, "films.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 print("films", len(films), films[-1])

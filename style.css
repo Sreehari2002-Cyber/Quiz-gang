@@ -372,7 +372,7 @@ textarea.hin { resize: vertical; }
 .gm-hit { fill: #2b6cb0; fill-opacity: .8; } .gm-ring { fill: none; stroke: #d33; stroke-width: 3; }
 [data-theme="dark"] .gm-sea { fill: #1d2a38; } [data-theme="dark"] .gm-land { fill: #3a3833; stroke: #5a564e; }
 .film { margin: 18px 0; padding: 28px 18px; border: 1px solid rgba(127,127,127,.3); border-radius: 12px; text-align: center; }
-.film-t { font-size: 28px; font-weight: 700; line-height: 1.2; }
+.film-t { font-size: 40px; letter-spacing: .02em; font-weight: 700; line-height: 1.2; }
 .verdict { font-weight: 700; font-size: 20px; margin: 8px 0; } .verdict.hit { color: var(--sea); } .verdict.miss { color: var(--rust); }
 #gres .ans, #gres .given { margin: 6px 0; }
 .usmap .us-st { fill: #e4e0d6; stroke: #fff; stroke-width: 1.2; }
