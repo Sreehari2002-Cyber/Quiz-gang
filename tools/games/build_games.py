@@ -27,28 +27,76 @@ def polys_only(g):
     if g.geom_type in ("Polygon", "MultiPolygon"): return g
     return unary_union([x for x in getattr(g, "geoms", []) if x.geom_type in ("Polygon", "MultiPolygon")]) if hasattr(g, "geoms") else g
 
-# ---------- US states: silhouettes ----------
+# ---------- US states: whole map (Albers, Alaska and Hawaii as insets), one state highlighted ----------
+def albers(lon0, lat0, p1, p2):
+    r = math.radians; n = (math.sin(r(p1)) + math.sin(r(p2))) / 2
+    C = math.cos(r(p1)) ** 2 + 2 * n * math.sin(r(p1)); rho0 = math.sqrt(C - 2 * n * math.sin(r(lat0))) / n
+    def f(lon, lat):
+        rho = math.sqrt(max(0, C - 2 * n * math.sin(r(lat)))) / n; th = n * r(lon - lon0)
+        return rho * math.sin(th), rho0 - rho * math.cos(th)
+    return f
 us = json.load(open(os.path.join(SRC, "us.json")))
+main_p, ak_p, hi_p = albers(-96, 37.5, 29.5, 45.5), albers(-154, 50, 55, 65), albers(-157, 3, 8, 18)
+W, H = 960, 600
+def fitter(geoms, proj, box_):
+    xs, ys = [], []
+    for g in geoms:
+        for q in (g.geoms if hasattr(g, "geoms") else [g]):
+            for x, y in q.exterior.coords: a, b = proj(x, y); xs.append(a); ys.append(b)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    bx0, by0, bx1, by1 = box_
+    sc = min((bx1 - bx0) / (x1 - x0), (by1 - by0) / (y1 - y0))
+    ox = bx0 + ((bx1 - bx0) - (x1 - x0) * sc) / 2; oy = by0 + ((by1 - by0) - (y1 - y0) * sc) / 2
+    return lambda a, b: (ox + (a - x0) * sc, oy + (y1 - b) * sc)
+def geom_of(f):
+    g = shape(f["geometry"])
+    if f["properties"]["name"] == "Alaska":
+        g = unary_union([translate(p, -360 if p.bounds[0] > 0 else 0) for p in (g.geoms if hasattr(g, "geoms") else [g])])
+    return g
+feats = [f for f in us["features"] if f["properties"]["name"] != "Puerto Rico"]
+lower48 = fitter([geom_of(f) for f in feats if f["properties"]["name"] not in ("Alaska", "Hawaii")], main_p, (10, 10, 950, 520))
+ak = fitter([geom_of(f) for f in feats if f["properties"]["name"] == "Alaska"], ak_p, (30, 440, 250, 590))
+hi = fitter([geom_of(f) for f in feats if f["properties"]["name"] == "Hawaii"], hi_p, (290, 500, 440, 590))
+CITIES = {  # state: (capital, largest city by city population, 2020 census)
+ "Alabama": ("Montgomery", "Huntsville"), "Alaska": ("Juneau", "Anchorage"), "Arizona": ("Phoenix", "Phoenix"),
+ "Arkansas": ("Little Rock", "Little Rock"), "California": ("Sacramento", "Los Angeles"), "Colorado": ("Denver", "Denver"),
+ "Connecticut": ("Hartford", "Bridgeport"), "Delaware": ("Dover", "Wilmington"), "Florida": ("Tallahassee", "Jacksonville"),
+ "Georgia": ("Atlanta", "Atlanta"), "Hawaii": ("Honolulu", "Honolulu"), "Idaho": ("Boise", "Boise"),
+ "Illinois": ("Springfield", "Chicago"), "Indiana": ("Indianapolis", "Indianapolis"), "Iowa": ("Des Moines", "Des Moines"),
+ "Kansas": ("Topeka", "Wichita"), "Kentucky": ("Frankfort", "Louisville"), "Louisiana": ("Baton Rouge", "New Orleans"),
+ "Maine": ("Augusta", "Portland"), "Maryland": ("Annapolis", "Baltimore"), "Massachusetts": ("Boston", "Boston"),
+ "Michigan": ("Lansing", "Detroit"), "Minnesota": ("Saint Paul", "Minneapolis"), "Mississippi": ("Jackson", "Jackson"),
+ "Missouri": ("Jefferson City", "Kansas City"), "Montana": ("Helena", "Billings"), "Nebraska": ("Lincoln", "Omaha"),
+ "Nevada": ("Carson City", "Las Vegas"), "New Hampshire": ("Concord", "Manchester"), "New Jersey": ("Trenton", "Newark"),
+ "New Mexico": ("Santa Fe", "Albuquerque"), "New York": ("Albany", "New York City"), "North Carolina": ("Raleigh", "Charlotte"),
+ "North Dakota": ("Bismarck", "Fargo"), "Ohio": ("Columbus", "Columbus"), "Oklahoma": ("Oklahoma City", "Oklahoma City"),
+ "Oregon": ("Salem", "Portland"), "Pennsylvania": ("Harrisburg", "Philadelphia"), "Rhode Island": ("Providence", "Providence"),
+ "South Carolina": ("Columbia", "Charleston"), "South Dakota": ("Pierre", "Sioux Falls"), "Tennessee": ("Nashville", "Nashville"),
+ "Texas": ("Austin", "Houston"), "Utah": ("Salt Lake City", "Salt Lake City"), "Vermont": ("Montpelier", "Burlington"),
+ "Virginia": ("Richmond", "Virginia Beach"), "Washington": ("Olympia", "Seattle"), "West Virginia": ("Charleston", "Charleston"),
+ "Wisconsin": ("Madison", "Milwaukee"), "Wyoming": ("Cheyenne", "Cheyenne")}
 states = []
 for f in us["features"]:
     n = f["properties"]["name"]
     if n == "Puerto Rico": continue
-    g = shape(f["geometry"])
-    if n == "Alaska":   # Aleutians cross 180°: bring the far-west islands next to the rest
-        g = unary_union([translate(p, -360 if p.bounds[0] > 0 else 0) for p in (g.geoms if hasattr(g, "geoms") else [g])])
-    x0, y0, x1, y1 = g.bounds
-    k = math.cos(math.radians((y0 + y1) / 2))
-    w, h = (x1 - x0) * k, (y1 - y0)
-    s = 280 / max(w, h)
-    tol = max(w, h) / 600
-    g2 = g.simplify(tol / max(k, .3), preserve_topology=True)
-    ox, oy = (300 - w * s) / 2, (300 - h * s) / 2
-    d = path_of(g2, lambda x, y: ox + (x - x0) * k * s, lambda x, y: oy + (y1 - y) * s)
+    g = geom_of(f)
+    if n == "Alaska":
+        proj, place, tol = ak_p, ak, 0.06
+    elif n == "Hawaii": proj, place, tol = hi_p, hi, 0.01
+    else: proj, place, tol = main_p, lower48, 0.02
+    g2 = g.simplify(tol, preserve_topology=True)
+    pt = lambda x, y: place(*proj(x, y))
+    d = path_of(g2, lambda x, y: pt(x, y)[0], lambda x, y: pt(x, y)[1])
+    xs = [pt(x, y) for x, y in (g.exterior.coords if g.geom_type == "Polygon" else max(g.geoms, key=lambda q: q.area).exterior.coords)]
+    bx = (min(a for a, b in xs), min(b for a, b in xs), max(a for a, b in xs), max(b for a, b in xs))
     alts = [n]
     if n == "District of Columbia": alts += ["Washington DC", "DC", "Washington D.C."]
-    states.append({"n": n, "alts": alts, "d": d})
-json.dump({"view": "0 0 300 300", "items": states}, open(os.path.join(OUT, "states.json"), "w"), separators=(",", ":"))
-print("states", len(states), os.path.getsize(os.path.join(OUT, "states.json")))
+    it = {"n": n, "alts": alts, "d": d}
+    if n in CITIES: it["cap"], it["big"] = CITIES[n]
+    if max(bx[2] - bx[0], bx[3] - bx[1]) < 22: it["ring"] = [round((bx[0] + bx[2]) / 2, 1), round((bx[1] + bx[3]) / 2, 1)]
+    states.append(it)
+json.dump({"view": f"0 0 {W} {H}", "insets": "M20 430H260V596H20ZM280 490H450V596H280Z", "items": states}, open(os.path.join(OUT, "states.json"), "w"), separators=(",", ":"))
+print("states", len(states), os.path.getsize(os.path.join(OUT, "states.json")), [x["n"] for x in states if "ring" in x])
 
 # ---------- water: straits and seas highlighted on a cropped map ----------
 mar = json.load(open(os.path.join(SRC, "marine.geojson")))["features"]

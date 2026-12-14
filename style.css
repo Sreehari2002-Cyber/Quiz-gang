@@ -369,3 +369,8 @@ textarea.hin { resize: vertical; }
 .film-t { font-size: 28px; font-weight: 700; line-height: 1.2; }
 .verdict { font-weight: 700; font-size: 20px; margin: 8px 0; } .verdict.hit { color: var(--sea); } .verdict.miss { color: var(--rust); }
 #gres .ans, #gres .given { margin: 6px 0; }
+.usmap .us-st { fill: #e4e0d6; stroke: #fff; stroke-width: 1.2; }
+.usmap .us-hit { fill: #2b6cb0; stroke: #fff; stroke-width: 1.2; }
+.usmap .us-inset { fill: none; stroke: rgba(127,127,127,.35); stroke-width: 1; }
+[data-theme="dark"] .usmap .us-st { fill: #3a3833; stroke: #0e0e0f; } [data-theme="dark"] .usmap .us-hit { stroke: #0e0e0f; }
+.facts-s { margin: 6px 0; color: var(--ink-2); }

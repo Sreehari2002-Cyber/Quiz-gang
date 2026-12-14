@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214q";
-import { check, norm } from "./grade.js?v=20261214q";
+import { openStore } from "./store.js?v=20261214r";
+import { check, norm } from "./grade.js?v=20261214r";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1259,7 +1259,7 @@ async function flashcards(all, p) {
 // ---------- practice games: unlimited, no timer, not on any leaderboard ----------
 // Map shapes come from Natural Earth and US Census outlines; films are IMDb's top 500 by rating (tools/games/build_games.py).
 const GAMES = {
-  states: { file: "states", title: "US states", ask: "Which US state is this?", blurb: "Name the state from its outline." },
+  states: { file: "states", title: "US states", ask: "Which state is filled in?", blurb: "Name the state filled in on the US map." },
   straits: { file: "straits", title: "Straits", ask: "Which strait is marked?", blurb: "Name the strait shown in blue or ringed in red." },
   seas: { file: "seas", title: "Seas", ask: "Which sea is this?", blurb: "Name the sea shown in blue." },
   films: { file: "films", title: "Movie freak", ask: "What year was it released?", blurb: "IMDb's top 500 films. Type the release year." },
@@ -1282,14 +1282,19 @@ function gameDeck(g, n) {
 }
 function gamePicture(g, it) {
   if (g === "films") return `<div class="film"><div class="film-t">${esc(it.n)}</div></div>`;
-  if (g === "states") return `<svg class="gmap shape" viewBox="0 0 300 300" role="img" aria-label="Outline of a state"><path d="${it.d}"/></svg>`;
+  if (g === "states") {
+    const all = gameCache.states, v = gameCache.statesView;
+    return `<svg class="gmap usmap" viewBox="${v.view}" role="img" aria-label="US map with one state filled in"><path class="us-inset" d="${v.insets}"/>${all.map(x => `<path class="${x === it ? "us-hit" : "us-st"}" d="${x.d}"/>`).join("")}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="16"/>` : ""}</svg>`;
+  }
   return `<svg class="gmap" viewBox="0 0 ${it.w} ${it.h}" role="img" aria-label="Map"><rect width="${it.w}" height="${it.h}" class="gm-sea"/><path class="gm-land" d="${it.land}"/>${it.sea ? `<path class="gm-hit" d="${it.sea}"/>` : ""}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="${Math.max(10, it.w / 28)}"/>` : ""}</svg>`;
 }
 async function game(g) {
   header();
   const G = GAMES[g];
   loading();
-  try { gameCache[g] = gameCache[g] || (await fetch(`data/games/${G.file}.json?v=1`).then(r => r.json())).items; }
+  try {
+    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=4`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
+  }
   catch (e) { $app.innerHTML = `<div class="notice">Couldn't load the game. Check your connection.</div>`; return; }
   const items = gameCache[g], deck = gameDeck(g, items.length);
   const names = new Set(items.flatMap(it => it.alts || [it.n]).map(norm));
@@ -1320,6 +1325,7 @@ async function game(g) {
       const r = document.getElementById("gres"); r.hidden = false;
       r.innerHTML = `<div class="verdict ${ok ? "hit" : "miss"}">${ok ? "Correct" : given ? "Wrong" : "Passed"}${extra}</div>
         <div class="ans">Answer <b>${esc(g === "films" ? String(it.y) : it.n)}</b>${g === "films" ? ` <span class="full">(${esc(it.n)}, ${esc(it.d)}, IMDb ${it.r})</span>` : ""}</div>
+        ${it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : ""}
         ${given && !ok ? `<div class="given">You said <b>${esc(given)}</b></div>` : ""}
         <div class="actions"><button class="btn" id="gnext">Next</button></div>`;
       const nx = document.getElementById("gnext"); nx.focus(); nx.onclick = round;
