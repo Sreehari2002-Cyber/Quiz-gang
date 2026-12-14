@@ -193,5 +193,32 @@ rows = [r for r in rows if r["Released_Year"]]
 rows.sort(key=lambda r: (-float(r["IMDB_Rating"]), -int(r["No_of_Votes"])))
 films = [{"n": r["Series_Title"], "y": int(r["Released_Year"]), "d": r["Director"], "r": float(r["IMDB_Rating"]),
           "g": r["Genre"], "p": r["Overview"].strip(), "c": [r[k] for k in ("Star1", "Star2", "Star3") if r.get(k)]} for r in rows[:500]]
+# Oscar wins (the_oscar_award.csv): matched on title and film year (±1, ±2 for English titles of foreign films)
+import re, unicodedata
+def nz(t):
+    t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower(); t = re.sub(r"^(the|a|an) ", "", t)
+    return re.sub(r"[^a-z0-9]", "", t)
+OSCAR_TITLE = {"Star Wars: Episode V - The Empire Strikes Back": "The Empire Strikes Back", "Star Wars: Episode VI - Return of the Jedi": "Return of the Jedi",
+    "Star Wars: Episode VII - The Force Awakens": "Star Wars: The Force Awakens", "Se7en": "Seven", "Sen to Chihiro no kamikakushi": "Spirited Away",
+    "La vita è bella": "Life Is Beautiful", "Gisaengchung": "Parasite", "Shichinin no samurai": "The Seven Samurai", "Nuovo Cinema Paradiso": "Cinema Paradiso",
+    "Jodaeiye Nader az Simin": "A Separation", "Ladri di biciclette": "The Bicycle Thief", "El secreto de sus ojos": "The Secret in Their Eyes",
+    "Okuribito": "Departures", "Mar adentro": "The Sea Inside", "8½": "Federico Fellini's 8-1/2", "Fanny och Alexander": "Fanny & Alexander",
+    "Le notti di Cabiria": "Nights of Cabiria", "Jungfrukällan": "The Virgin Spring", "Viskningar och rop": "Cries and Whispers",
+    "Sunrise: A Song of Two Humans": "Sunrise", "Hauru no ugoku shiro": "Howl's Moving Castle", "Kaguyahime no monogatari": "The Tale of The Princess Kaguya",
+    "Capharnaüm": "Capernaum", "Der Untergang": "Downfall", "Jagten": "The Hunt", "Lagaan: Once Upon a Time in India": "Lagaan",
+    "Dà hóng denglong gaogao guà": "Raise the Red Lantern", "Ba wang bie ji": "Farewell My Concubine", "Central do Brasil": "Central Station",
+    "Il conformista": "The Conformist", "Kagemusha": "Kagemusha (The Shadow Warrior)", "Le scaphandre et le papillon": "The Diving Bell and the Butterfly",
+    "Mandariinid": "Tangerines", "Relatos salvajes": "Wild Tales", "Smultronstället": "Wild Strawberries", "Höstsonaten": "Autumn Sonata",
+    "Cidade de Deus": "City of God", "Kimi no na wa.": "Your Name", "Tonari no Totoro": "My Neighbor Totoro", "Pink Floyd: The Wall": "The Wall"}
+osc = {}
+for r in csv.DictReader(open(os.path.join(SRC, "oscar.csv"), encoding="utf-8")):
+    if not r["film"]: continue
+    e = osc.setdefault((nz(r["film"]), int(r["year_film"])), [0, 0]); e[0] += 1; e[1] += r["winner"] == "True"
+miss = 0
+for f in films:
+    t = nz(OSCAR_TITLE.get(f["n"], f["n"])); spread = (0, -1, 1, -2, 2) if f["n"] in OSCAR_TITLE else (0, -1, 1)
+    hit = next((osc[(t, f["y"] + dy)] for dy in spread if (t, f["y"] + dy) in osc), None)
+    f["o"] = hit[1] if hit else 0; f["on"] = hit[0] if hit else 0
+print("films with Oscar wins", sum(1 for f in films if f["o"]))
 json.dump({"items": films}, open(os.path.join(OUT, "films.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 print("films", len(films), films[-1])

@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214s";
-import { check, norm } from "./grade.js?v=20261214s";
+import { openStore } from "./store.js?v=20261214t";
+import { check, norm } from "./grade.js?v=20261214t";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1296,7 +1296,7 @@ async function game(g) {
   const G = GAMES[g];
   loading();
   try {
-    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=5`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
+    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=6`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
   }
   catch (e) { $app.innerHTML = `<div class="notice">Couldn't load the game. Check your connection.</div>`; return; }
   const items = gameCache[g], deck = gameDeck(g, items.length);
@@ -1327,7 +1327,9 @@ async function game(g) {
       document.getElementById("gf").hidden = true;
       const r = document.getElementById("gres"); r.hidden = false;
       r.innerHTML = `<div class="verdict ${ok ? "hit" : "miss"}">${ok ? "Correct" : given ? "Wrong" : "Passed"}${extra}</div>
-        <div class="ans">Answer <b>${esc(g === "films" ? String(it.y) : it.n)}</b>${g === "films" ? ` <span class="full">(${esc(it.n)}, ${esc(it.d)}, IMDb ${it.r})</span>` : ""}</div>
+        <div class="ans">Answer <b>${esc(g === "films" ? String(it.y) : it.n)}</b></div>
+        ${g === "films" ? `<div class="facts-s">Directed by <b>${esc(it.d)}</b></div>
+        <div class="facts-s">${it.o ? `Won <b>${it.o} Oscar${it.o === 1 ? "" : "s"}</b>` : "No Oscar wins"}${it.on ? ` from ${it.on} nomination${it.on === 1 ? "" : "s"}` : ""} · IMDb ${it.r}</div>` : ""}
         ${it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : ""}
         ${given && !ok ? `<div class="given">You said <b>${esc(given)}</b></div>` : ""}
         <div class="actions"><button class="btn" id="gnext">Next</button></div>`;
