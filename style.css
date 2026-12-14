@@ -516,3 +516,5 @@ textarea.hin { resize: vertical; }
   /* pick a name: crew in three columns */
   .crew { grid-template-columns: repeat(3, 1fr); }
 }
+.glogo { display: block; width: 100%; max-width: 320px; aspect-ratio: 1; object-fit: contain; margin: 18px auto; padding: 18px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(127,127,127,.25); }
+.glogo.small { max-width: 140px; padding: 10px; margin: 10px 0; }
