@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214i";
-import { check } from "./grade.js?v=20261214i";
+import { openStore } from "./store.js?v=20261214j";
+import { check } from "./grade.js?v=20261214j";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -452,11 +452,22 @@ async function leaderboard(tab = "daily") {
       <p class="fine">All Sunday specials together, ranked by total points, with their own <b>D</b> (distinctive answers). ${esc(SETTER)} sets the questions, so isn't on this table.</p>
     </section>`;
   } else {
-    const rows = stats(attempts.filter(a => a.done || a.day < d));
+    // today's set only: finished players ranked by points, anyone still playing listed below
+    const todays = attempts.filter(a => a.day === d && a.cur >= 0);
+    const fin = todays.filter(a => a.done), dmap = new Map(stats(fin).map(r => [r.p, r.u]));
+    const rows = fin.map(a => ({ p: a.player, pts: total(a), right: a.ok.filter(Boolean).length, u: dmap.get(a.player) || 0 }))
+      .sort((x, y) => y.pts - x.pts || y.u - x.u);
+    const sailing = todays.filter(a => !a.done).map(a => a.player);
+    const waiting = PLAYERS.filter(q => !todays.some(a => a.player === q));
     body = `<section>
-      <h2>Daily quiz</h2>
-      ${ledgerTable(rows, p, deco)}
-      <p class="fine">Every daily set so far, ranked by total points. <b>D</b> is for distinctive answers: questions only you got right (on sets at least two people played). Accepted appeals count. 🔥 is a streak of days in a row, 👑 is last week's champion. Tap a name for their stats.</p>
+      <h2>Day ${d + 1} · ${dayDate(d)}</h2>
+      ${rows.length ? `<table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Right</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
+        <tbody>${rows.map(r => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${rows.filter(x => x.pts > r.pts).length + 1}</td><td><button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>${deco(r.p)}</td><td class="num">${r.right}/10</td><td class="num u">${r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.pts}</td></tr>`).join("")}</tbody>
+      </table>` : `<p class="muted">Nobody has finished today's quiz yet.</p>`}
+      ${sailing.length ? `<p class="fine">Still playing: ${sailing.map(esc).join(", ")}.</p>` : ""}
+      ${waiting.length ? `<p class="fine">Not started yet: ${waiting.map(esc).join(", ")}.</p>` : ""}
+      <p class="fine">Today's quiz only. It closes and a new one starts at 9:00 AM. <b>D</b> is for distinctive answers: questions only that player got right. 🔥 is a streak of days in a row, 👑 is last week's champion. Tap a name for their stats.</p>
     </section>`;
   }
   const tabs = [["daily", "Daily"], ["weekly", "Weekly"], ["special", SPECIAL]];
