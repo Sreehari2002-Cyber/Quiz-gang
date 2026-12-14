@@ -8,7 +8,7 @@ service cloud.firestore {
     function signedInAs(p) {
       return request.auth != null && request.auth.token.email == p.lower() + '@quizgang.example.com';
     }
-    // hosted quizzes: anyone in the crew sets one; the answers stay hidden until it closes
+    // hosted quizzes: anyone in the crew sets one; each player sees the answers once they've finished it
     match /hosted/{id} {
       allow read: if true;
       allow create: if isPlayer(request.resource.data.host) && signedInAs(request.resource.data.host)
@@ -16,9 +16,16 @@ service cloud.firestore {
       allow delete: if signedInAs(resource.data.host) && request.time.toMillis() < resource.data.open;
       allow update: if false;
     }
+    // a player who has finished the quiz may see the answers straight away
+    function finished(id, p) {
+      return signedInAs(p) && exists(/databases/$(database)/documents/attempts/$('h-' + id + '-' + p))
+        && get(/databases/$(database)/documents/attempts/$('h-' + id + '-' + p)).data.done == true;
+    }
     match /hostedKeys/{id} {
       allow read: if signedInAs(resource.data.host)
-        || request.time.toMillis() > get(/databases/$(database)/documents/hosted/$(id)).data.close;
+        || request.time.toMillis() > get(/databases/$(database)/documents/hosted/$(id)).data.close
+        || finished(id, 'Vahid') || finished(id, 'Jameer') || finished(id, 'Akhil')
+        || finished(id, 'Ameen') || finished(id, 'Nadeem') || finished(id, 'Sreehari');
       allow create: if signedInAs(request.resource.data.host)
         && get(/databases/$(database)/documents/hosted/$(id)).data.host == request.resource.data.host;
       allow delete: if signedInAs(resource.data.host);

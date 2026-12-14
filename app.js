@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214n";
-import { check } from "./grade.js?v=20261214n";
+import { openStore } from "./store.js?v=20261214o";
+import { check } from "./grade.js?v=20261214o";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -548,7 +548,7 @@ async function play(at) {
   const next = async () => {
     if (i >= at.n) {
       await store.update(at.id, { given, ok, pts, secs, score: score(), done: true, cur: at.n - 1 });
-      if (at.mode === "hosted") return hostedDone(at);
+      if (at.mode === "hosted") return hostedResults(at.hid, true);
       return review({ ...at, given, ok, pts, secs, score: score(), done: true }, qs);
     }
     const q = qs[i];
@@ -595,14 +595,6 @@ async function play(at) {
   next();
 }
 
-function hostedDone(at) {
-  const h = (hostedCache || []).find(x => x.id === at.hid);
-  $app.innerHTML = `<section class="hero"><div class="kicker">${esc(hostedTitle(at.hid))}</div>
-    <h1>Answers saved.</h1>
-    <p class="lede">They're marked when the quiz closes${h ? `, ${fmtAt(h.close)}` : ""}. Then you'll see your score, the right answers and the results table.</p>
-    <div class="actions"><button class="btn back">Back to the deck</button></div></section>`;
-  backBtns();
-}
 const othersLine = (list, skip) => {
   const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => total(y) - total(x))
     .map(a => `${esc(a.player)} <b>${total(a)}</b>`).join(" · ");
@@ -853,33 +845,36 @@ async function statsPage(p) {
 
 // ---------- moderator ----------
 async function loadAll() {
-  let [all, weeks, appeals, hosted, nm] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => []), loadHosted(), loadNames()]);
+  let [all, weeks, appeals, nm] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => []), loadNames()]);
+  const hosted = await loadHosted(all);
   appeals = grantsFor(appeals);
   return { all: all.map(a => withAppeals(gradeHosted(a, hosted, nm), appeals)), raw: all, weeks, appeals, hosted };
 }
 // ---------- hosted quizzes: anyone in the crew sets one for the others ----------
 // Questions live in Firestore hosted/{id}; the answers sit in hostedKeys/{id}, which the rules only let
-// the host read until the quiz closes. So answers are saved unmarked while it's open and marked after it closes.
+// the host, and each player once they've finished it, read before it closes. So answers are saved unmarked
+// while playing and marked the moment that player finishes; the full results table is final once it closes.
 let hostedCache = null;
 const hostedState = h => Date.now() < h.open ? "soon" : Date.now() <= h.close ? "open" : "closed";
 const hostedTitle = hid => { const h = (hostedCache || []).find(x => x.id === hid); return h ? `${h.title} · by ${h.host}` : "Hosted quiz"; };
-async function loadHosted() {
+async function loadHosted(attempts = []) {
   const list = await store.hostedList().catch(() => []), p = me();
-  await Promise.all(list.map(async h => { h.keys = hostedState(h) === "closed" || h.host === p ? await store.hostedKeys(h.id) : null; }));
+  const finished = h => attempts.some(a => a.mode === "hosted" && a.hid === h.id && a.player === p && a.done);
+  await Promise.all(list.map(async h => { h.keys = hostedState(h) === "closed" || h.host === p || finished(h) ? await store.hostedKeys(h.id) : null; }));
   return (hostedCache = list.sort((x, y) => y.open - x.open));
 }
 const keyItem = (h, k) => { const x = h.keys.keys[k]; return { a: x.a, alts: x.alts, k: x.kind || "entity" }; };
 function gradeHosted(a, hosted, nm) {
   if (a.mode !== "hosted") return a;
   const h = hosted.find(x => x.id === a.hid);
-  if (!h || !h.keys || hostedState(h) !== "closed") return { ...a, pending: true };
+  if (!h || !h.keys) return { ...a, pending: true };
   const ok = a.given.map((g, k) => !!g && check(g, keyItem(h, k), nm));
   const pts = ok.map((o, k) => o ? pointsFor(a.secs && a.secs[k] != null ? a.secs[k] : SECONDS) : 0);
   return { ...a, ok, pts, score: pts.reduce((x, y) => x + y, 0) };
 }
 async function hostedQuestions(hid) {
   const h = (hostedCache && hostedCache.find(x => x.id === hid)) || (await loadHosted()).find(x => x.id === hid);
-  const shown = h.keys && hostedState(h) === "closed";
+  const shown = !!h.keys;
   return h.qs.map((q, k) => ({ id: `h:${hid}:${k}`, q: q.q, img: q.img ? [q.img] : [], c: `Hosted by ${h.host}`,
     a: shown ? h.keys.keys[k].a : "", alts: shown ? h.keys.keys[k].alts : [], k: "entity", full: null }));
 }
@@ -903,7 +898,7 @@ function hostedBox(all, hosted, p) {
     let act;
     if (h.host === p) act = st === "soon" ? `<button class="btn ghost small" data-hdel="${h.id}">Delete</button>` : st === "closed" ? `<button class="btn ghost small" data-hres="${h.id}">Results</button>` : `<span class="muted">${players} played so far</span>`;
     else if (st === "soon") act = `<span class="muted">Opens ${fmtAt(h.open)}</span>`;
-    else if (st === "open") act = mine && mine.done ? `<span class="muted">Done. Marked after it closes.</span>` : `<button class="btn small" data-hplay="${h.id}">${mine ? "Continue" : "Play"}</button>`;
+    else if (st === "open") act = mine && mine.done ? `<button class="btn ghost small" data-hres="${h.id}">You ${total(mine)} · Review</button>` : `<button class="btn small" data-hplay="${h.id}">${mine ? "Continue" : "Play"}</button>`;
     else act = `<button class="btn ghost small" data-hres="${h.id}">${mine && mine.cur >= 0 ? `You ${total(mine)} · Results` : "Results"}</button>`;
     return `<li class="hq"><div><b>${esc(h.title)}</b><div class="fine">By ${esc(h.host)} · ${h.qs.length} questions · ${st === "soon" ? `opens ${fmtAt(h.open)}` : st === "open" ? `closes ${fmtAt(h.close)}` : `closed ${fmtAt(h.close)}`}</div></div><div>${act}</div></li>`;
   };
@@ -930,24 +925,28 @@ function wireHosted(all, hosted, p) {
   });
 }
 const confirmBox = t => window.confirm(t);
-async function hostedResults(hid) {
+async function hostedResults(hid, justDone = false) {
   header(); loading();
   const { all, hosted } = await loadAll();
   const h = hosted.find(x => x.id === hid), p = me();
   if (!h) return home();
-  const list = all.filter(a => a.mode === "hosted" && a.hid === hid && a.cur >= 0 && a.player !== h.host);
   const closed = hostedState(h) === "closed";
-  const rows = closed ? stats(list, PLAYERS.filter(x => x !== h.host)) : [];
+  // while it's open, only finished players are marked and shown
+  const list = all.filter(a => a.mode === "hosted" && a.hid === hid && a.cur >= 0 && a.player !== h.host && !a.pending && (closed || a.done));
   const mine = list.find(a => a.player === p);
+  const marked = !!h.keys && (closed || !!mine || p === h.host);
+  if (justDone && mine) return review(mine, null, list);
+  const rows = marked ? stats(list, PLAYERS.filter(x => x !== h.host)) : [];
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">Hosted by ${esc(h.host)} · ${closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
       <h1>${esc(h.title)}</h1>
-      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${mine && closed ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn" id="hall">See questions and answers</button>` : ""}</div>
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn" id="hall">See questions and answers</button>` : ""}</div>
     </section>
     <section>
-      <h2>Results</h2>
-      ${closed ? ledgerTable(rows, p) : `<p class="muted">Answers are marked when the quiz closes.</p>`}
+      <h2>${closed ? "Results" : "Results so far"}</h2>
+      ${marked ? ledgerTable(rows, p) : `<p class="muted">Finish the quiz to see your score and the right answers.</p>`}
+      ${marked && !closed ? `<p class="fine">Only players who have finished are shown. Final when it closes, ${fmtAt(h.close)}.</p>` : ""}
     </section>`;
   backBtns();
   const hm = document.getElementById("hmine"); if (hm) hm.onclick = () => review(mine, null, list);
