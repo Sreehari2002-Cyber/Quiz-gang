@@ -467,3 +467,22 @@ textarea.hin { resize: vertical; }
   .lbbody .ledger td { font-size: 18px; padding: 15px 10px; }
   .lbbody .ledger th { font-size: 12px; }
 }
+
+/* stats page and game screens on computers */
+@media (min-width: 980px) {
+  body[data-page="stats"] main, body[data-page="game"] main { max-width: 1180px; }
+  body[data-page="stats"] .top, body[data-page="game"] .top { padding-left: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); padding-right: max(24px, calc((100vw / 1.12 - 1180px) / 2 + 20px)); }
+  .statsgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 48px; align-items: start; }
+  .statsgrid .st-wide { grid-column: 1 / -1; }
+  .statsgrid .st-wide .tiles { grid-template-columns: repeat(4, 1fr); }
+  .statsgrid section { margin-top: 18px; }
+  .tile b { font-size: 30px; }
+  .gplay { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; align-items: center; min-height: 58vh; }
+  .gpic > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+  .gpic .gmap, .gpic .ganimal, .gpic .gflag { max-width: 100%; max-height: 66vh; }
+  .gpic .film { margin: 0; }
+  .gside .q { margin-top: 0; font-size: 30px; }
+  .gside .answer input { font-size: 20px; }
+  .gpic .film-p { font-size: 18px; }
+  .gpic .film-t:not(.small) { font-size: 48px; }
+}

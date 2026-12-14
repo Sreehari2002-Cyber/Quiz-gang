@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215b";
-import { check, norm } from "./grade.js?v=20261215b";
+import { openStore } from "./store.js?v=20261215c";
+import { check, norm } from "./grade.js?v=20261215c";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -843,8 +843,8 @@ async function statsPage(p) {
       <h1>${esc(p)}${fire(streak(all, p))}</h1>
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
     </section>
-    ${!mine.length ? `<p class="muted">No daily sets finished yet.</p>` : `
-    <section>
+    ${!mine.length ? `<p class="muted">No daily sets finished yet.</p>` : `<div class="statsgrid">
+    <section class="st-wide">
       <h2>Daily sets</h2>
       <div class="tiles">
         ${tile(mine.length, "sets played")}
@@ -877,7 +877,8 @@ async function statsPage(p) {
       <table class="ledger h2h"><thead><tr><th>Against</th><th class="num">Won</th><th class="num">Lost</th><th class="num">Tied</th></tr></thead>
       <tbody>${h2h.map(r => `<tr><td>${esc(r.o)}</td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.t}</td></tr>`).join("")}</tbody></table>
       <p class="fine">Days you both finished the daily set, by points.</p>
-    </section>` : ""}`}`;
+    </section>` : ""}</div>`}`;
+  document.body.dataset.page = "stats";
   backBtns();
 }
 
@@ -1350,13 +1351,14 @@ async function game(g) {
     $app.innerHTML = `
       <div class="qbar"><div class="kicker">${esc(G.title)}</div><button class="link back">Done</button></div>
       <p class="fine gscore">${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}</p>
+      <div class="gplay"><div class="gpic">${gamePicture(g, it)}</div><div class="gside">
       <div class="q">${esc(G.ask)}</div>
-      ${gamePicture(g, it)}
       <form id="gf" class="answer" autocomplete="off">
         <input type="text" id="gans" placeholder="${g === "films" ? "Film name" : g === "books" ? "Title" : g === "animals" ? "Animal name" : "Your answer"}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form>
-      <div id="gres" hidden></div>`;
+      <div id="gres" hidden></div></div></div>`;
+    document.body.dataset.page = "game";
     backBtns();
     const $in = document.getElementById("gans"); $in.focus();
     const finish = given => {
