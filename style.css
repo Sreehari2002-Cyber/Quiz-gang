@@ -229,6 +229,21 @@ h2 {
 .mod-b { grid-column: 2; }
 .mod-b:empty { display: none; }
 .ans .full { font-size: 15px; color: var(--ink-2); font-weight: 400; }
+.fire { font-size: 13px; font-weight: 700; color: var(--rust); white-space: nowrap; }
+.crown { font-size: 14px; }
+button.link.name { text-decoration: none; color: inherit; font-weight: inherit; }
+button.link.name:hover { text-decoration: underline; color: var(--brass); }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tiles.two { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 600px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+.tile { background: var(--card); border: 1px solid var(--rule); padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 4px; }
+.tile b { font: 700 26px/1.1 var(--serif); }
+.tile span { font-size: 13px; color: var(--ink-2); }
+.facts { list-style: none; padding: 0; margin: 0; }
+.facts li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.facts li span { color: var(--ink-2); } .facts li b { text-align: right; }
+.ledger.h2h td:first-child { padding-left: 0; }
+.install .actions { margin-top: 10px; }
 .ledger .u { color: var(--brass); font-weight: 600; }
 .rev .pics { margin: 0 0 12px; } .rev .pics img { max-height: 240px; }
 .given { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; margin-bottom: 4px; }

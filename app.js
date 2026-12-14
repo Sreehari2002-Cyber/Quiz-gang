@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261214e";
-import { check } from "./grade.js?v=20261214e";
+import { openStore } from "./store.js?v=20261214f";
+import { check } from "./grade.js?v=20261214f";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -258,7 +258,7 @@ async function home() {
   if (!haveSet) hero = `<h1>The hold is empty.</h1><p class="lede">No questions left for today. More are on the way.</p>`;
   else if (done) hero = `<h1>Logged for today, ${esc(p)}.</h1>
       <div class="score"><span class="score-n">${total(mineToday)}</span><span class="score-of">/ ${outOf(mineToday)} points</span></div>
-      <div class="actions"><button class="btn ghost" id="mine">Review your answers</button></div>`;
+      <div class="actions"><button class="btn ghost" id="mine">Review your answers</button><button class="btn" id="share-today">Share on WhatsApp</button></div>`;
   else hero = `<h1>Ten questions.<br>One attempt.</h1>
       <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>`;
 
@@ -270,9 +270,15 @@ async function home() {
   // unfinished quizzes still being played don't count yet
   rows.push(...stats(attempts.filter(a => a.done || a.day < d)));
   const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
-  const ledger = rs => `<table class="ledger">
+  // weekly table and last week's champion (daily sets only)
+  const wk = weekOf(d);
+  const weekRows = stats(attempts.filter(a => weekOf(a.day) === wk && (a.done || a.day < d)));
+  const lastWeek = wk > 0 ? stats(attempts.filter(a => weekOf(a.day) === wk - 1)) : [];
+  const champ = lastWeek.length && lastWeek[0].n ? lastWeek[0] : null;
+  const deco = name => (champ && champ.p === name ? ` <span class="crown" title="Last week's champion">👑</span>` : "") + fire(streak(attempts, name, d));
+  const ledger = (rs, dec = () => "") => `<table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
-        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${esc(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>${dec(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
       </table>`;
   let spHero = "";
   if (live) {
@@ -328,9 +334,16 @@ async function home() {
     </section>
 
     <section>
+      <h2>This week · ${dayDate(weekFirst(wk))} to ${dayDate(weekLast(wk))}</h2>
+      ${ledger(weekRows, deco)}
+      <p class="fine">Resets every Monday at 9:00 AM.${champ ? ` Last week's champion: 👑 <b>${esc(champ.p)}</b> with ${champ.sum} points.` : ""}</p>
+    </section>
+
+    <section>
       <h2>Standings</h2>
-      ${ledger(rows)}
-      <p class="fine">Daily sets, ranked by total points. <b>D</b> is for distinctive answers: questions only you got right (on sets at least two people played). Accepted appeals count.</p>
+      ${ledger(rows, deco)}
+      <p class="fine">Daily sets, ranked by total points. <b>D</b> is for distinctive answers: questions only you got right (on sets at least two people played). Accepted appeals count. 🔥 is a streak of days in a row. Tap a name for their stats.</p>
+      <div class="actions"><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
     </section>
     ${spTable}
 
@@ -344,7 +357,8 @@ async function home() {
           <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
           <span class="v-go">Review →</span></button></li>`;
       }).join("")}</ul>` : `<p class="muted">The first set is today. From tomorrow, every finished set appears here with its answers, even if you missed it.</p>`}
-    </section>`;
+    </section>
+    ${installBox()}`;
   const go = document.getElementById("go"), re = document.getElementById("resume"), mn = document.getElementById("mine");
   if (go) go.onclick = async () => {
     go.disabled = true;
@@ -379,6 +393,10 @@ async function home() {
     mine && mine.cur >= 0 ? review(mine, null, list) : reviewDay(w.day, list, w);
   });
   if (mn) mn.onclick = () => review(mineToday, null, todays);
+  const sh = document.getElementById("share-today");
+  if (sh) sh.onclick = () => shareResult(mineToday);
+  $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
+  wireInstall();
   $app.querySelectorAll("[data-day]").forEach(b => b.onclick = () => {
     const k = +b.dataset.day, list = byDay.get(k) || [];
     const mine = list.find(a => a.player === p);
@@ -510,7 +528,7 @@ async function review(at, qs, list) {
       <div class="kicker">${atLabel(at)} · ${esc(at.player)}</div>
       <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right</span></div>
       ${othersLine(list, at)}
-      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${at.done && at.player === me() ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>
     </section>
     <ol class="review">${qs.map((q, k) => {
       const g = at.given[k];
@@ -522,6 +540,8 @@ async function review(at, qs, list) {
     }).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
+  const shb = document.getElementById("share");
+  if (shb) shb.onclick = () => shareResult(at);
   $app.querySelectorAll("[data-appeal]").forEach(b => b.onclick = async () => {
     const k = +b.dataset.appeal, q = qs[k];
     b.disabled = true;
@@ -551,6 +571,144 @@ async function reviewDay(d, list, sp) {
     </section>
     <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>`)).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
+  backBtns();
+}
+
+// ---------- streaks, weekly table, sharing ----------
+const playedDays = (attempts, p) => new Set(attempts.filter(a => daily(a) && a.player === p && a.cur >= 0).map(a => a.day));
+// days in a row with a daily set played; today not played yet doesn't break it until the day is over
+function streak(attempts, p, d = today()) {
+  const s = playedDays(attempts, p);
+  let k = s.has(d) ? d : d - 1, n = 0;
+  while (k >= 0 && s.has(k)) { n++; k--; }
+  return n;
+}
+function bestStreak(attempts, p) {
+  let best = 0, run = 0, prev = -2;
+  for (const x of [...playedDays(attempts, p)].sort((a, b) => a - b)) { run = x === prev + 1 ? run + 1 : 1; prev = x; best = Math.max(best, run); }
+  return best;
+}
+const fire = n => n >= 2 ? ` <span class="fire" title="${n} days in a row">🔥${n}</span>` : "";
+// weeks run Monday to Sunday (each day starting 9:00 AM); week 1 is Mon 14 Dec to Sun 20 Dec 2026, day 0 (Sun 13 Dec) is week 0
+const weekOf = d => Math.floor((d + 6) / 7);
+const weekFirst = w => Math.max(0, 7 * w - 6), weekLast = w => 7 * w;
+function shareText(at, attempts) {
+  const sq = at.ok.map((o, k) => o ? (at.pts && at.pts[k] < MAX_PTS ? "🟨" : "🟩") : at.given[k] ? "🟥" : "⬜");
+  const lines = [];
+  for (let i = 0; i < sq.length; i += 10) lines.push(sq.slice(i, i + 10).join(""));
+  const st = daily(at) ? streak(attempts, at.player) : 0;
+  return `🧭 Magellan · ${special(at) ? SPECIAL : `Day ${at.day + 1}`} · ${dayDate(at.day)}\n`
+    + `${at.player}: ${total(at)}/${outOf(at)}${st >= 2 ? ` · 🔥${st}` : ""}\n${lines.join("\n")}\n${location.origin}${location.pathname}`;
+}
+async function shareResult(at) {
+  let attempts = [];
+  try { attempts = await store.attempts(); } catch (e) {}
+  const text = shareText(at, attempts);
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+}
+// "install as an app": Android Chrome offers a prompt we can trigger; iPhone needs Share > Add to Home Screen
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; const b = document.getElementById("install"); if (b) b.hidden = false; });
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+function installBox() {
+  if (standalone()) return "";
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  return `<section class="install">
+      <h2>Get the app</h2>
+      <p class="fine">${ios ? "On iPhone: tap the Share button in Safari, then <b>Add to Home Screen</b>." : "Put Magellan on your home screen and it opens full-screen like an app."}</p>
+      ${ios ? "" : `<div class="actions"><button class="btn ghost" id="install" ${installEvt ? "" : "hidden"}>Install Magellan</button></div>
+      <p class="fine muted" id="install-hint" ${installEvt ? "hidden" : ""}>In Chrome: tap the ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.</p>`}
+    </section>`;
+}
+function wireInstall() {
+  const b = document.getElementById("install");
+  if (b) b.onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; home(); };
+}
+
+// ---------- personal stats ----------
+async function statsPage(p) {
+  header();
+  loading();
+  const { all } = await loadAll();
+  const d = today();
+  const mine = all.filter(a => daily(a) && a.player === p && a.cur >= 0 && (a.done || a.day < d)).sort((x, y) => x.day - y.day);
+  const qsBy = new Map(await Promise.all(mine.map(async a => [a.day, await dayQuestions(a.day)])));
+  let right = 0, answered = 0, secsSum = 0, fast = null;
+  const cats = { history: [0, 0], geography: [0, 0] };
+  for (const a of mine) {
+    const qs = qsBy.get(a.day);
+    for (let k = 0; k < a.n; k++) {
+      if (k > a.cur && !a.done) continue;
+      answered++;
+      const c = cats[qs[k] && qs[k].c] || null;
+      if (c) c[1]++;
+      if (a.ok[k]) {
+        right++; if (c) c[0]++;
+        const s = a.secs && a.secs[k];
+        if (s != null) { secsSum += s; if (!fast || s < fast.s) fast = { s, q: qs[k] }; }
+      }
+    }
+  }
+  const pts = mine.reduce((s, a) => s + total(a), 0);
+  const best = mine.reduce((b, a) => !b || total(a) > total(b) ? a : b, null);
+  const dRow = stats(all.filter(a => daily(a) && (a.done || a.day < d))).find(r => r.p === p) || { u: 0 };
+  const pct = (x, y) => y ? Math.round(100 * x / y) + "%" : "–";
+  // head to head: days you both finished, who scored more
+  const h2h = PLAYERS.filter(o => o !== p).map(o => {
+    let w = 0, l = 0, t = 0;
+    for (const a of mine) {
+      const b = all.find(x => daily(x) && x.player === o && x.day === a.day && x.cur >= 0 && (x.done || x.day < d));
+      if (!b) continue;
+      total(a) > total(b) ? w++ : total(a) < total(b) ? l++ : t++;
+    }
+    return { o, w, l, t };
+  }).filter(r => r.w + r.l + r.t);
+  const sp = all.filter(a => special(a) && a.player === p && a.done);
+  const tile = (n, label) => `<div class="tile"><b>${n}</b><span>${label}</span></div>`;
+  $app.innerHTML = `
+    <section class="hero">
+      <div class="kicker">Ship's log</div>
+      <h1>${esc(p)}${fire(streak(all, p))}</h1>
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
+    </section>
+    ${!mine.length ? `<p class="muted">No daily sets finished yet.</p>` : `
+    <section>
+      <h2>Daily sets</h2>
+      <div class="tiles">
+        ${tile(mine.length, "sets played")}
+        ${tile(pts, "points")}
+        ${tile(Math.round(pts / mine.length), "points per set")}
+        ${tile(pct(right, answered), "answers right")}
+        ${tile(answered && right ? (secsSum / right).toFixed(1) + " s" : "–", "average time when right")}
+        ${tile(`${dRow.u}D`, "distinctive answers")}
+        ${tile(streak(all, p), "day streak now")}
+        ${tile(bestStreak(all, p), "longest streak")}
+      </div>
+    </section>
+    <section>
+      <h2>Subjects</h2>
+      <div class="tiles two">
+        ${tile(pct(...cats.history), `history · ${cats.history[0]} of ${cats.history[1]}`)}
+        ${tile(pct(...cats.geography), `geography · ${cats.geography[0]} of ${cats.geography[1]}`)}
+      </div>
+    </section>
+    <section>
+      <h2>Highlights</h2>
+      <ul class="facts">
+        ${best ? `<li><span>Best set</span><b>${total(best)} on Day ${best.day + 1} · ${dayDate(best.day)}</b></li>` : ""}
+        ${fast ? `<li><span>Fastest right answer</span><b>${fast.s} s · ${esc(fast.q.a)}</b></li>` : ""}
+        ${sp.length ? `<li><span>${SPECIAL}</span><b>${sp.length} played · ${sp.reduce((s, a) => s + total(a), 0)} points</b></li>` : ""}
+      </ul>
+    </section>
+    ${h2h.length ? `<section>
+      <h2>Head to head</h2>
+      <table class="ledger h2h"><thead><tr><th>Against</th><th class="num">Won</th><th class="num">Lost</th><th class="num">Tied</th></tr></thead>
+      <tbody>${h2h.map(r => `<tr><td>${esc(r.o)}</td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.t}</td></tr>`).join("")}</tbody></table>
+      <p class="fine">Days you both finished the daily set, by points.</p>
+    </section>` : ""}`}`;
   backBtns();
 }
 
@@ -763,6 +921,8 @@ async function flashcards(all, p) {
   };
   show();
 }
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 (async function main() {
   try {
