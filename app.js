@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215f";
-import { check, norm } from "./grade.js?v=20261215f";
+import { openStore } from "./store.js?v=20261215i";
+import { check, norm } from "./grade.js?v=20261215i";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -227,11 +227,12 @@ function withAppeals(at, appeals) {
   const won = appeals.filter(x => x.attempt === at.id && x.status === "accepted" && !at.ok[x.k]);
   const unpaid = at.pts ? at.ok.map((o, k) => o && !at.pts[k] ? k : -1).filter(k => k >= 0) : [];
   if ((!won.length && !unpaid.length) || !at.pts) return at;
-  const ok = [...at.ok], pts = [...at.pts];
-  const timed = k => pointsFor(at.secs && at.secs[k] != null ? at.secs[k] : SECONDS);
+  const ok = [...at.ok], pts = [...at.pts], given = [...at.given], secs = at.secs ? [...at.secs] : at.secs;
+  for (const x of won) { if (x.as) given[x.k] = x.as; if (x.secs != null && secs) secs[x.k] = x.secs; }
+  const timed = k => pointsFor(secs && secs[k] != null ? secs[k] : SECONDS);
   for (const k of unpaid) pts[k] = timed(k);
   for (const x of won) { ok[x.k] = true; pts[x.k] = timed(x.k); }
-  return { ...at, ok, pts, score: pts.reduce((s, v) => s + v, 0) };
+  return { ...at, ok, pts, given, secs, score: pts.reduce((s, v) => s + v, 0) };
 }
 // One table for every quiz (daily sets and Paisa Vasooli): total points, plus "D" (distinctive answer) for each question
 // that only one player got right (needs at least two players on that quiz).
@@ -688,7 +689,7 @@ async function review(at, qs, list) {
   const canAppeal = at.done && at.player === me() && at.pts;
   const apLine = (k, g) => {
     const x = mineAp(k);
-    if (x && x.grant) return `<div class="appeal ap-accepted">Marked right by Sreehari</div>`;
+    if (x && x.grant) return x.as ? "" : `<div class="appeal ap-accepted">Marked right by Sreehari</div>`;
     if (x && x.mod && x.status === "accepted") return `<div class="appeal ap-accepted">Marked right by the moderator</div>`;
     if (x && x.mod && x.status === "rejected") return `<div class="appeal ap-rejected">Marked wrong by the moderator</div>`;
     if (!canAppeal || !g) return "";
