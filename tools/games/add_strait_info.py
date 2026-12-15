@@ -1,13 +1,13 @@
-"""Add 'between' (countries on each side) and 'links' (waters it joins) to data/games/straits.json from straits_info.tsv."""
+"""Add 'between' (countries on each side) and 'links' (waters it joins) to data/games/straits.json from straits_info.tsv,
+and 'borders' (bordering countries) to data/games/seas.json from seas_info.tsv."""
 import json, os
 here = os.path.dirname(os.path.abspath(__file__)); site = os.path.join(here, "..", "..")
-info = {}
-for line in open(os.path.join(here, "straits_info.tsv"), encoding="utf-8"):
-    if line.strip():
-        n, b, l = line.rstrip("\n").split("\t"); info[n] = (b, l)
-p = os.path.join(site, "data", "games", "straits.json"); j = json.load(open(p, encoding="utf-8"))
-miss = [it["n"] for it in j["items"] if it["n"] not in info]
-for it in j["items"]:
-    if it["n"] in info: it["between"], it["links"] = info[it["n"]]
-json.dump(j, open(p, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print("straits info added; missing:", miss)
+def read(f):
+    return {r[0]: r[1:] for r in (l.rstrip("\n").split("\t") for l in open(os.path.join(here, f), encoding="utf-8") if l.strip())}
+for game, tsv, keys in (("straits", "straits_info.tsv", ("between", "links")), ("seas", "seas_info.tsv", ("borders",))):
+    info = read(tsv)
+    p = os.path.join(site, "data", "games", game + ".json"); j = json.load(open(p, encoding="utf-8"))
+    for it in j["items"]:
+        if it["n"] in info: it.update(zip(keys, info[it["n"]]))
+    json.dump(j, open(p, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print(game, "info added; missing:", [it["n"] for it in j["items"] if it["n"] not in info])
