@@ -630,8 +630,10 @@ async function play(at) {
       tm.classList.toggle("low", s <= 10);
       if (left <= 0) submit();
     }, 250);
-    document.getElementById("f").onsubmit = e => { e.preventDefault(); submit(); };
-    document.getElementById("skip").onclick = () => { $ans.value = ""; submit(); };
+    // an Enter or tap meant for the last question can land on this one: ignore an empty submit in its first 1.5 s
+    const shown = Date.now(), tooSoon = () => Date.now() - shown < 1500 && !$ans.value.trim();
+    document.getElementById("f").onsubmit = e => { e.preventDefault(); if (!tooSoon()) submit(); };
+    document.getElementById("skip").onclick = () => { if (Date.now() - shown < 1500) return; $ans.value = ""; submit(); };
   };
   next();
 }
