@@ -1,7 +1,7 @@
 {
   "name": "Magellan",
   "short_name": "Magellan",
-  "description": "Daily history & geography quiz for the gang",
+  "description": "Daily quiz for the gang",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
