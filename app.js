@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215r";
-import { check, norm } from "./grade.js?v=20261215r";
+import { openStore } from "./store.js?v=20261215s";
+import { check, norm } from "./grade.js?v=20261215s";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1004,7 +1004,7 @@ async function hostedResults(hid, justDone = false) {
       <h1>${esc(h.title)}</h1>
       ${canPlay && !mineRaw ? `<p class="lede">${SECONDS} seconds a question. Type your answer: spelling slips are fine, and a surname is enough for a person. Faster right answers score more (10 points within 30 s). One try.</p>` : ""}
       ${st === "soon" ? `<p class="lede">It opens ${fmtAt(h.open)}. Come back then.</p>` : ""}
-      <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
+      <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn" id="hans">Everyone's answers</button><button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
       ${p === h.host ? `<p class="fine">Anyone with the link can play this quiz under their own name and PIN. They only see this quiz and its results. <span class="muted" id="hlinkt">${esc(quizLink(hid))}</span></p>` : ""}
     </section>
     ${st === "soon" ? "" : `<section>
@@ -1026,6 +1026,8 @@ async function hostedResults(hid, justDone = false) {
     catch (e) { hl.textContent = "Copy the link below"; }
   };
   const hm = document.getElementById("hmine"); if (hm) hm.onclick = () => review(mine, null, list);
+  const hans = document.getElementById("hans");
+  if (hans) hans.onclick = () => hostAnswers(h, all.filter(a => a.mode === "hosted" && a.hid === hid && a.cur >= 0 && a.player !== h.host));
   const ha = document.getElementById("hall");
   if (ha) ha.onclick = async () => {
     const qs = await hostedQuestions(hid);
@@ -1035,6 +1037,33 @@ async function hostedResults(hid, justDone = false) {
     backBtns();
   };
   if (!guestHid) $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
+}
+// the host sees every player's answer to each question (like the Moderator does for daily quizzes)
+async function hostAnswers(h, list) {
+  header();
+  document.body.dataset.page = "mod";
+  loading();
+  const qs = await hostedQuestions(h.id);
+  list = list.slice().sort((x, y) => (y.done - x.done) || dn(x.player).localeCompare(dn(y.player)));
+  const row = (a, k) => {
+    const g = a.given[k], answered = a.done || k < a.cur;
+    const tag = !answered ? `<span class="muted">not answered yet</span>`
+      : a.ok[k] ? `<span class="hit-t">Right · ${a.pts[k]} pts${a.secs && a.secs[k] != null ? ` · ${a.secs[k]} s` : ""}</span>`
+      : `<span class="miss-t">${g ? "Wrong" : "No answer"}</span>`;
+    return `<li class="mod-row"><span class="mod-p">${esc(dn(a.player))}</span><span class="mod-g">${answered && g ? esc(g) : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b"></span></li>`;
+  };
+  $app.innerHTML = `
+    <section class="hero">
+      <div class="kicker">Hosted by ${esc(h.host)} · ${hostedState(h) === "closed" ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
+      <h1>Everyone's answers</h1>
+      ${list.length ? `<p class="fine">${list.map(a => `${esc(dn(a.player))} <b>${a.done ? total(a) : "playing"}</b>`).join(" · ")}</p>` : `<p class="muted">Nobody has played this one yet.</p>`}
+      <p class="fine">Only the Moderator can mark an answer right. Players see this page only as their own review.</p>
+      <div class="actions"><button class="btn ghost" id="hback">Back to the quiz</button></div>
+    </section>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>
+    <div class="actions center"><button class="btn" id="hback2">Back to the quiz</button></div>`;
+  document.getElementById("hback").onclick = document.getElementById("hback2").onclick = () => hostedResults(h.id);
+  window.scrollTo(0, 0);
 }
 // the sign-in page for a quiz link: any name (crew names use their own PIN) and a 4-digit PIN
 function guestPick() {
