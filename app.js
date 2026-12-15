@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215o";
-import { check, norm } from "./grade.js?v=20261215o";
+import { openStore } from "./store.js?v=20261215p";
+import { check, norm } from "./grade.js?v=20261215p";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1444,7 +1444,7 @@ async function game(g) {
   const G = GAMES[g];
   loading();
   try {
-    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=8`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
+    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=9`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
   }
   catch (e) { $app.innerHTML = `<div class="notice">Couldn't load the game. Check your connection.</div>`; return; }
   const items = gameCache[g], deck = gameDeck(g, items.length);
@@ -1481,7 +1481,7 @@ async function game(g) {
         <div class="facts-s">${esc(it.g)}</div>
         <div class="facts-s">${it.o ? `Won <b>${it.o} Oscar${it.o === 1 ? "" : "s"}</b>` : "No Oscar wins"}${it.on ? ` from ${it.on} nomination${it.on === 1 ? "" : "s"}` : ""} · IMDb ${it.r}</div>
         ${it.ow ? `<ul class="oscars">${it.ow.map(w => { const [k, ...v] = w.split(": "); return `<li><b>${esc(k)}</b>${v.length ? ` · ${esc(v.join(": "))}` : ""}</li>`; }).join("")}</ul>` : ""}` : ""}
-        ${g === "books" ? `<div class="facts-s">By <b>${esc(it.a)}</b></div>` : g === "elements" ? `<div class="facts-s">Symbol <b>${esc(it.s)}</b></div>` : g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : ""}
+        ${g === "books" ? `<div class="facts-s">By <b>${esc(it.a)}</b></div>` : g === "elements" ? `<div class="facts-s">Symbol <b>${esc(it.s)}</b></div>` : g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : it.between ? `<div class="facts-s">Between <b>${esc(it.between)}</b></div><div class="facts-s">Links ${esc(it.links)}</div>` : ""}
         ${g === "nhl" || g === "nfl" ? `${it.q !== it.img ? `<img class="glogo small" src="data/games/logos/${it.img}" alt="">` : ""}<p class="trivia">${esc(it.t)}</p>` : ""}
         ${g === "animals" ? `<p class="trivia">${esc(it.t)}</p><div class="credit">Photo: <a href="${esc(it.src)}" target="_blank" rel="noopener">${esc(it.cr)}</a></div>` : ""}
         ${given && !ok ? `<div class="given">You said <b>${esc(given)}</b></div>` : ""}

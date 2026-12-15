@@ -293,3 +293,7 @@ for f in films:
     f["alts"] = list(dict.fromkeys(alts + EXTRA.get(n, [])))
 json.dump({"items": films}, open(os.path.join(OUT, "films.json"), "w"), separators=(",", ":"), ensure_ascii=False)
 print("films", len(films), films[-1])
+
+# countries on each side of every strait (hand-written list)
+import subprocess, sys
+subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "add_strait_info.py")], check=True)
