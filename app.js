@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215s";
-import { check, norm } from "./grade.js?v=20261215s";
+import { openStore } from "./store.js?v=20261215t";
+import { check, norm } from "./grade.js?v=20261215t";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1345,6 +1345,18 @@ const missed = (all, p, st = loadSrs(p), gone = oldRemoved(p)) => {
       out.push({ at: a, k, id, s: c });
     });
   }
+  // every question of a quiz this player hosted goes into their own deck too
+  for (const h of hostedCache || []) {
+    if (h.host !== p || !h.keys) continue;
+    const at = { id: `host-${h.id}`, mode: "hosted", hid: h.id, player: p, host: true, n: h.qs.length, given: [], ok: [], done: true };
+    h.qs.forEach((_, k) => {
+      const id = `${at.id}:${k}`;
+      if (gone.has(id) || (st[id] && st[id].removed)) return;
+      const c = st[id] ? { ...st[id] } : null;
+      if (c && c.ivl >= 1) c.due = CARD_DAY0 + Math.floor((c.due - CARD_DAY0) / DAY) * DAY;
+      out.push({ at, k, id, s: c });
+    });
+  }
   return out;
 };
 const isDue = (c, now = Date.now()) => !c.s || c.s.due <= now;
@@ -1437,7 +1449,7 @@ async function flashcards(all, p) {
         <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
         <div class="card-back" id="back" hidden>
           <div class="ans">${ansHtml(q)}</div>
-          <div class="given"><span class="you">${g ? `In the quiz you said <b>${esc(g)}</b>` : "You passed in the quiz"}</span></div>
+          <div class="given"><span class="you">${c.at.host ? "From the quiz you hosted" : g ? `In the quiz you said <b>${esc(g)}</b>` : "You passed in the quiz"}</span></div>
         </div>
       </div>
       <div class="actions" id="front-act"><button class="btn" id="flip">Show answer</button></div>
