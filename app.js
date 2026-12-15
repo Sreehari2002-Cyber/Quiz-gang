@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215q";
-import { check, norm } from "./grade.js?v=20261215q";
+import { openStore } from "./store.js?v=20261215r";
+import { check, norm } from "./grade.js?v=20261215r";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -23,6 +23,13 @@ const shardCache = new Map();
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const me = () => localStorage.getItem("quizgang:me");
+// ---------- guests: people outside the crew who open a hosted quiz's link (?q=<quiz id>) ----------
+// They see only that quiz: play it, review it, appeal, and its results table. Their account is g-<name>.
+const guestHid = new URLSearchParams(location.search).get("q");
+const isGuest = p => !!p && p.startsWith("g-");
+const NAMES = {};
+const dn = p => NAMES[p] || (isGuest(p) ? p.slice(2) : p);
+const quizLink = hid => `${location.origin}${location.pathname}?q=${encodeURIComponent(hid)}`;
 // the original card text; a closing "Type only ..." line says which part of a multi-part card is asked
 const qtext = t => { const m = String(t).match(/^([\s\S]*?)\n\n(Type (?:only|any|the) [\s\S]*)$/); return m ? `${esc(m[1])}<span class="ask">${esc(m[2])}</span>` : esc(t); };
 const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="${f.startsWith("data:") ? f : "data/img/" + f}" alt="" loading="eager">`).join("")}</div>` : "";
@@ -141,9 +148,9 @@ function alertBox(msg) {
 function header() {
   document.body.dataset.page = "";
   const p = me();
-  $who.innerHTML = p ? `<span class="who-name">${esc(p)}</span><button class="link" id="sw">Switch</button>` : "";
+  $who.innerHTML = p ? `<span class="who-name">${esc(dn(p))}</span><button class="link" id="sw">Switch</button>` : "";
   const lb = document.getElementById("lb");
-  lb.hidden = !p || p === MOD;
+  lb.hidden = !p || p === MOD || !!guestHid || isGuest(p);
   lb.onclick = () => leaderboard();
   if (p) document.getElementById("sw").onclick = async () => { localStorage.removeItem("quizgang:me"); await store.auth.signOut(); pick(); };
 }
@@ -166,6 +173,7 @@ const loading = (t = "Loading…") => { $app.innerHTML = `<p class="loading">${t
 
 function pick() {
   header();
+  if (guestHid) return guestPick();
   $app.innerHTML = `<section class="hero">
       <div class="kicker">Crew manifest</div>
       <h1>Who's on deck?</h1>
@@ -260,7 +268,7 @@ function stats(attempts, players = PLAYERS) {
 // a leaderboard table: rank, name (tap for stats), quizzes played, distinctive answers, total points
 const ledgerTable = (rs, p, dec = () => "") => `<table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
-        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>${dec(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${guestHid || isGuest(r.p) ? `<span class="name">${esc(dn(r.p))}</span>` : `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`}${dec(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
       </table>`;
 // winners of every finished week (Sunday to Saturday, daily sets only); equal top points share the win
 function weekWinners(attempts, d) {
@@ -281,6 +289,7 @@ async function home() {
   header();
   const p = me();
   if (!p) return pick();
+  if (guestHid) return hostedResults(guestHid);
   if (p === MOD) return modHome();
   loading();
   let attempts, all, weeks, appeals, hosted;
@@ -640,7 +649,7 @@ async function play(at) {
 
 const othersLine = (list, skip) => {
   const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => total(y) - total(x))
-    .map(a => `${esc(a.player)} <b>${total(a)}</b>`).join(" · ");
+    .map(a => `${esc(dn(a.player))} <b>${total(a)}</b>`).join(" · ");
   return s ? `<p class="fine">Crew: ${s}</p>` : "";
 };
 // the asked part in bold; for multi-part cards the card's full answer follows in brackets
@@ -668,7 +677,7 @@ function judgeList(appeals, p) {
   return mineHtml + `<section class="appeals">
       <h2>Appeals to judge</h2>
       <ul>${open.map(x => `<li class="judge">
-        <div class="j-who"><b>${esc(x.player)}</b> says their answer should count${x.label ? ` <span class="muted">· ${esc(x.label)}</span>` : ""}</div>
+        <div class="j-who"><b>${esc(x.name || dn(x.player))}</b>${isGuest(x.player) ? ` <span class="muted">(guest)</span>` : ""} says their answer should count${x.label ? ` <span class="muted">· ${esc(x.label)}</span>` : ""}</div>
         <div class="rev-q">${qtext(x.q)}</div>
         <div class="given"><span class="miss-t">Said</span><span class="you"><b>${esc(x.given)}</b></span></div>
         <div class="ans">Answer <b>${esc(x.a)}</b></div>
@@ -700,10 +709,10 @@ async function review(at, qs, list) {
   };
   $app.innerHTML = `
     <section class="hero">
-      <div class="kicker">${atLabel(at)} · ${esc(at.player)}</div>
+      <div class="kicker">${atLabel(at)} · ${esc(dn(at.player))}</div>
       <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right</span></div>
       ${othersLine(list, at)}
-      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>
+      <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>
     </section>
     <ol class="review">${qs.map((q, k) => {
       const g = at.given[k];
@@ -713,7 +722,7 @@ async function review(at, qs, list) {
       return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(g)}</b>` : ""}</span></div>
         <div class="ans">${ansHtml(q)}</div>${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
     }).join("")}</ol>
-    <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
+    <div class="actions center"><button class="btn back" id="back2">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div>`;
   backBtns();
   const shb = document.getElementById("share");
   if (shb) shb.onclick = () => shareResult(at);
@@ -721,7 +730,7 @@ async function review(at, qs, list) {
     const k = +b.dataset.appeal, q = qs[k];
     b.disabled = true;
     try {
-      await store.appeal({ attempt: at.id, k, player: at.player, given: at.given[k], q: q.q, a: q.a, label: atLabel(at) });
+      await store.appeal({ attempt: at.id, k, player: at.player, ...(isGuest(at.player) ? { name: dn(at.player) } : {}), given: at.given[k], q: q.q, a: q.a, label: atLabel(at) });
       b.parentElement.className = "appeal ap-open"; b.parentElement.textContent = "Appeal sent, waiting for the moderator";
     } catch (e) {
       b.disabled = false;
@@ -892,6 +901,7 @@ async function loadAll() {
   let [all, weeks, appeals, nm] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => []), loadNames()]);
   const hosted = await loadHosted(all);
   appeals = grantsFor(appeals);
+  for (const a of all) if (a.name && isGuest(a.player)) NAMES[a.player] = a.name;
   return { all: all.map(a => withAppeals(gradeHosted(a, hosted, nm), appeals)), raw: all, weeks, appeals, hosted };
 }
 // ---------- hosted quizzes: anyone in the crew sets one for the others ----------
@@ -940,7 +950,7 @@ function hostedBox(all, hosted, p) {
     const st = hostedState(h), mine = all.find(a => a.mode === "hosted" && a.hid === h.id && a.player === p);
     const players = all.filter(a => a.mode === "hosted" && a.hid === h.id && a.done).length;
     let act;
-    if (h.host === p) act = st === "soon" ? `<button class="btn ghost small" data-hdel="${h.id}">Delete</button>` : st === "closed" ? `<button class="btn ghost small" data-hres="${h.id}">Results</button>` : `<span class="muted">${players} played so far</span>`;
+    if (h.host === p) act = `${st === "soon" ? `<button class="btn ghost small" data-hdel="${h.id}">Delete</button> ` : ""}<button class="btn ghost small" data-hres="${h.id}">${st === "closed" ? "Results" : `${players} played · Guest link`}</button>`;
     else if (st === "soon") act = `<span class="muted">Opens ${fmtAt(h.open)}</span>`;
     else if (st === "open") act = mine && mine.done ? `<button class="btn ghost small" data-hres="${h.id}">You ${total(mine)} · Review</button>` : `<button class="btn small" data-hplay="${h.id}">${mine ? "Continue" : "Play"}</button>`;
     else act = `<button class="btn ghost small" data-hres="${h.id}">${mine && mine.cur >= 0 ? `You ${total(mine)} · Results` : "Results"}</button>`;
@@ -972,38 +982,96 @@ const confirmBox = t => window.confirm(t);
 async function hostedResults(hid, justDone = false) {
   header();
   document.body.dataset.page = "hres"; loading();
-  const { all, hosted } = await loadAll();
+  let all, hosted;
+  try { ({ all, hosted } = await loadAll()); }
+  catch (e) { $app.innerHTML = `<div class="notice">Can't reach the quiz (${esc(e.code || e.message)}). Check your connection.</div>`; return; }
   const h = hosted.find(x => x.id === hid), p = me();
-  if (!h) return home();
-  const closed = hostedState(h) === "closed";
+  if (!h) { if (!guestHid) return home(); $app.innerHTML = `<section class="hero"><h1>Quiz not found</h1><p class="lede">This link may be wrong, or the host deleted the quiz.</p></section>`; return; }
+  const st = hostedState(h), closed = st === "closed";
+  const mineRaw = all.find(a => a.mode === "hosted" && a.hid === hid && a.player === p);
   // while it's open, only finished players are marked and shown
   const list = all.filter(a => a.mode === "hosted" && a.hid === hid && a.cur >= 0 && a.player !== h.host && !a.pending && (closed || a.done));
   const mine = list.find(a => a.player === p);
   const marked = !!h.keys && (closed || !!mine || p === h.host);
   if (justDone && mine) return review(mine, null, list);
-  const rows = marked ? stats(list, PLAYERS.filter(x => x !== h.host)) : [];
+  // the crew (minus the host) plus every guest who played
+  const who = [...new Set([...(guestHid ? [] : PLAYERS), ...list.map(a => a.player)])].filter(x => x !== h.host);
+  const rows = marked ? stats(list, who).filter(r => r.n || !guestHid) : [];
+  const canPlay = st === "open" && p !== h.host && !(mineRaw && mineRaw.done);
   $app.innerHTML = `
     <section class="hero">
-      <div class="kicker">Hosted by ${esc(h.host)} · ${closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
+      <div class="kicker">Hosted by ${esc(h.host)} · ${h.qs.length} questions · ${st === "soon" ? `opens ${fmtAt(h.open)}` : closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
       <h1>${esc(h.title)}</h1>
-      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button>${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn" id="hall">See questions and answers</button>` : ""}</div>
+      ${canPlay && !mineRaw ? `<p class="lede">${SECONDS} seconds a question. Type your answer: spelling slips are fine, and a surname is enough for a person. Faster right answers score more (10 points within 30 s). One try.</p>` : ""}
+      ${st === "soon" ? `<p class="lede">It opens ${fmtAt(h.open)}. Come back then.</p>` : ""}
+      <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
+      ${p === h.host ? `<p class="fine">Anyone with the link can play this quiz under their own name and PIN. They only see this quiz and its results. <span class="muted" id="hlinkt">${esc(quizLink(hid))}</span></p>` : ""}
     </section>
-    <section>
+    ${st === "soon" ? "" : `<section>
       <h2>${closed ? "Results" : "Results so far"}</h2>
       ${marked ? ledgerTable(rows, p) : `<p class="muted">Finish the quiz to see your score and the right answers.</p>`}
       ${marked && !closed ? `<p class="fine">Only players who have finished are shown. Final when it closes, ${fmtAt(h.close)}.</p>` : ""}
-    </section>`;
+    </section>`}`;
   backBtns();
+  const hp = document.getElementById("hplay");
+  if (hp) hp.onclick = async () => {
+    if (hostedState(h) !== "open") return hostedResults(hid);
+    hp.disabled = true;
+    try { play(await store.startHosted(p, h.id, h.qs.length, isGuest(p) ? { name: dn(p) } : {})); }
+    catch (e) { hp.disabled = false; alertBox(e.code === "permission-denied" ? "Guest play isn't switched on yet. Ask the host to have Sreehari publish the new Firestore rules." : `Couldn't start (${e.code || e.message}).`); }
+  };
+  const hl = document.getElementById("hlink");
+  if (hl) hl.onclick = async () => {
+    try { await navigator.clipboard.writeText(quizLink(hid)); hl.textContent = "Link copied"; }
+    catch (e) { hl.textContent = "Copy the link below"; }
+  };
   const hm = document.getElementById("hmine"); if (hm) hm.onclick = () => review(mine, null, list);
   const ha = document.getElementById("hall");
   if (ha) ha.onclick = async () => {
     const qs = await hostedQuestions(hid);
     $app.innerHTML = `<section class="hero"><div class="kicker">Hosted by ${esc(h.host)}</div><h1>${esc(h.title)}</h1>
-      <div class="actions"><button class="btn ghost back">Back to the deck</button></div></section>
+      <div class="actions"><button class="btn ghost back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div></section>
       <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>`)).join("")}</ol>`;
     backBtns();
   };
-  $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
+  if (!guestHid) $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
+}
+// the sign-in page for a quiz link: any name (crew names use their own PIN) and a 4-digit PIN
+function guestPick() {
+  $app.innerHTML = `<section class="hero">
+      <div class="kicker">Magellan · hosted quiz</div>
+      <h1>Who's playing?</h1>
+      <p class="lede">Type your name and a 4-digit PIN. First time here? The PIN you type now becomes yours, so remember it for coming back to see your results.</p>
+    </section>
+    <form id="gpf" class="pin-form guest-form" autocomplete="off">
+      <input type="text" id="gname" maxlength="24" placeholder="Your name" aria-label="Your name" autocapitalize="words">
+      <input type="password" id="pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="····" aria-label="PIN">
+      <p id="msg" class="err" role="alert"></p>
+      <div class="actions center"><button type="submit" class="btn" id="ok">Continue</button></div>
+    </form>`;
+  const $n = document.getElementById("gname"), $pin = document.getElementById("pin"), $msg = document.getElementById("msg"), $ok = document.getElementById("ok");
+  $n.focus();
+  $pin.oninput = () => { $pin.value = $pin.value.replace(/\D/g, "").slice(0, 4); };
+  document.getElementById("gpf").onsubmit = async e => {
+    e.preventDefault();
+    const name = $n.value.trim().replace(/\s+/g, " ");
+    const crew = PLAYERS.find(x => x.toLowerCase() === name.toLowerCase());
+    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+    if (!slug) { $msg.textContent = "Type your name (letters or numbers)."; return; }
+    if (slug === "moderator") { $msg.textContent = "Pick another name."; return; }
+    if (!/^\d{4}$/.test($pin.value)) { $msg.textContent = "The PIN must be exactly 4 digits."; return; }
+    const id = crew || "g-" + slug;
+    $ok.disabled = true; $msg.textContent = "";
+    try {
+      const r = await store.auth.signIn(id, $pin.value);
+      if (r === "wrong") { $msg.textContent = `Someone already uses the name ${name} with a different PIN. Check your PIN, or add your surname.`; $pin.value = ""; $ok.disabled = false; return; }
+      if (!crew) { NAMES[id] = name; localStorage.setItem(`magellan:name:${id}`, name); }
+      choose(id);
+    } catch (err) {
+      $ok.disabled = false;
+      $msg.textContent = err.code === "auth/too-many-requests" ? "Too many tries. Wait a few minutes and try again." : `Couldn't sign in (${err.code || err.message}).`;
+    }
+  };
 }
 function hostForm() {
   header();
@@ -1507,8 +1575,12 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
   // with Firebase, the signed-in account decides who you are (a saved name alone isn't enough)
   if (store.shared) {
     const who = await store.auth.ready();
-    const p = who && [...PLAYERS, MOD].find(x => x.toLowerCase() === who);
+    let p = who && [...PLAYERS, MOD].find(x => x.toLowerCase() === who);
+    if (!p && guestHid && isGuest(who)) p = who;
+    if (guestHid && p === MOD) p = null;
     if (p) localStorage.setItem("quizgang:me", p); else localStorage.removeItem("quizgang:me");
+  } else if (!guestHid && isGuest(me())) localStorage.removeItem("quizgang:me");
+  if (isGuest(me())) { const n = localStorage.getItem(`magellan:name:${me()}`); if (n) NAMES[me()] = n;
   }
   me() ? home() : pick();
 })();

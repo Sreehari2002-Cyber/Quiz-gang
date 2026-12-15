@@ -8,6 +8,13 @@ service cloud.firestore {
     function signedInAs(p) {
       return request.auth != null && request.auth.token.email == p.lower() + '@quizgang.example.com';
     }
+    // guests open a hosted quiz's link and play under g-<name>; they may only play hosted quizzes
+    function isGuest(p) {
+      return p is string && p.matches('g-[a-z0-9]{1,20}');
+    }
+    function me() {
+      return request.auth.token.email.split('@')[0];
+    }
     // hosted quizzes: anyone in the crew sets one; each player sees the answers once they've finished it
     match /hosted/{id} {
       allow read: if true;
@@ -25,7 +32,8 @@ service cloud.firestore {
       allow read: if signedInAs(resource.data.host)
         || request.time.toMillis() > get(/databases/$(database)/documents/hosted/$(id)).data.close
         || finished(id, 'Vahid') || finished(id, 'Jameer') || finished(id, 'Akhil')
-        || finished(id, 'Ameen') || finished(id, 'Nadeem') || finished(id, 'Sreehari');
+        || finished(id, 'Ameen') || finished(id, 'Nadeem') || finished(id, 'Sreehari')
+        || (request.auth != null && isGuest(me()) && finished(id, me()));
       allow create: if signedInAs(request.resource.data.host)
         && get(/databases/$(database)/documents/hosted/$(id)).data.host == request.resource.data.host;
       allow delete: if signedInAs(resource.data.host);
@@ -49,6 +57,9 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isPlayer(request.resource.data.player) && signedInAs(request.resource.data.player)
         && request.resource.data.done == false;
+      allow create: if isGuest(request.resource.data.player) && signedInAs(request.resource.data.player)
+        && request.resource.data.mode == 'hosted' && id == 'h-' + request.resource.data.hid + '-' + request.resource.data.player
+        && request.resource.data.done == false;
       allow update: if resource.data.done == false && signedInAs(resource.data.player)
         && request.resource.data.player == resource.data.player
         && request.resource.data.start == resource.data.start;
@@ -57,8 +68,8 @@ service cloud.firestore {
     // an appeal is opened by the player who answered; the Moderator decides it
     match /appeals/{id} {
       allow read: if true;
-      allow create: if isPlayer(request.resource.data.player) && signedInAs(request.resource.data.player)
-        && request.resource.data.status == 'open';
+      allow create: if (isPlayer(request.resource.data.player) || isGuest(request.resource.data.player))
+        && signedInAs(request.resource.data.player) && request.resource.data.status == 'open';
       // only the Moderator account decides: accept or reject appeals, or mark any answer right or wrong
       allow create: if signedInAs('Moderator') && request.resource.data.by == 'Moderator'
         && request.resource.data.status in ['accepted', 'rejected'];
