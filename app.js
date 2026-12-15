@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215m";
-import { check, norm } from "./grade.js?v=20261215m";
+import { openStore } from "./store.js?v=20261215n";
+import { check, norm } from "./grade.js?v=20261215n";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1419,9 +1419,10 @@ async function notePlay(g, ok) {
 // a shuffled deck per game, kept on this device, so nothing repeats until you've seen every one
 function gameDeck(g, n) {
   const k = `magellan:game:${g}:deck`;
+  const fresh = () => { const d = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
   let d = JSON.parse(localStorage.getItem(k) || "[]").filter(i => i < n);
-  if (!d.length) { d = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } }
-  return { next: () => { const i = d.shift(); localStorage.setItem(k, JSON.stringify(d)); if (!d.length) localStorage.removeItem(k); return i; } };
+  // a new shuffle starts as soon as the last one runs out, also in the middle of a session
+  return { next: () => { if (!d.length) d = fresh(); const i = d.shift(), pos = n - d.length; if (d.length) localStorage.setItem(k, JSON.stringify(d)); else localStorage.removeItem(k); return [i, pos]; } };
 }
 function gamePicture(g, it) {
   if (g === "elements") return `<div class="film el"><div class="el-z">${it.z}</div><div class="el-l">Atomic number</div>
@@ -1437,6 +1438,7 @@ function gamePicture(g, it) {
   }
   return `<svg class="gmap" viewBox="0 0 ${it.w} ${it.h}" role="img" aria-label="Map"><rect width="${it.w}" height="${it.h}" class="gm-sea"/><path class="gm-land" d="${it.land}"/>${it.sea ? `<path class="gm-hit" d="${it.sea}"/>` : ""}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="${Math.max(10, it.w / 28)}"/>` : ""}</svg>`;
 }
+const GUNIT = { states: "State", flags: "Flag", straits: "Strait", seas: "Sea", films: "Film", elements: "Element", books: "Book", animals: "Animal", nhl: "Team", nfl: "Team" };
 async function game(g) {
   header();
   const G = GAMES[g];
@@ -1449,10 +1451,10 @@ async function game(g) {
   const names = new Set(items.flatMap(it => it.alts || [it.n]).map(norm));
   let right = 0, played = 0, streak = 0;
   const round = () => {
-    const it = items[deck.next()];
+    const [ix, pos] = deck.next(), it = items[ix];
     $app.innerHTML = `
       <div class="qbar"><div class="kicker">${esc(G.title)}</div><button class="link back">Done</button></div>
-      <p class="fine gscore">${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}</p>
+      <p class="fine gscore">${GUNIT[g] || "Round"} ${pos} of ${items.length} · ${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}</p>
       <div class="gplay"><div class="gpic">${gamePicture(g, it)}</div><div class="gside">
       <div class="q">${esc(G.ask)}</div>
       <form id="gf" class="answer" autocomplete="off">
