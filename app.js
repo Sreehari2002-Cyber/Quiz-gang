@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215j";
-import { check, norm } from "./grade.js?v=20261215j";
+import { openStore } from "./store.js?v=20261215k";
+import { check, norm } from "./grade.js?v=20261215k";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -482,7 +482,7 @@ async function leaderboard(tab = "daily") {
   const { all, weeks, hosted } = data, d = today(), wk = weekOf(d);
   const attempts = all.filter(daily);
   const champs = crownFor(attempts, d);
-  const deco = name => (champs.includes(name) ? ` <span class="crown" title="Last week's champion">👑</span>` : "") + fire(streak(attempts, name, d)) + medal(badgesFor(all, name, d, weeks).size);
+  const deco = name => (champs.includes(name) ? ` <span class="crown" title="Last week's champion">👑</span>` : "");
   const spAtt = all.filter(special);
   let body;
   if (tab === "weekly") {
@@ -550,7 +550,7 @@ async function leaderboard(tab = "daily") {
       </table>` : `<p class="muted">Nobody has finished today's quiz yet.</p>`}
       ${sailing.length ? `<p class="fine">Still playing: ${sailing.map(esc).join(", ")}.</p>` : ""}
       ${waiting.length ? `<p class="fine">Not started yet: ${waiting.map(esc).join(", ")}.</p>` : ""}
-      <p class="fine">Today's quiz only. It closes and a new one starts at 9:00 AM. <b>D</b> is for distinctive answers: questions only that player got right. 🔥 is a streak of days in a row, 👑 is last week's champion, 🏅 is badges earned. Tap a name for their stats and badges.</p>
+      <p class="fine">Today's quiz only. It closes and a new one starts at 9:00 AM. <b>D</b> is for distinctive answers: questions only that player got right. 👑 is last week's champion. Tap a name for their stats.</p>
     </section>`;
   }
   const tabs = [["daily", "Today"], ["weekly", "Weekly"], ["topics", "Topics"], ["hosted", "Hosted"], ["special", SPECIAL]];
@@ -762,68 +762,6 @@ function bestStreak(attempts, p) {
   for (const x of [...playedDays(attempts, p)].sort((a, b) => a - b)) { run = x === prev + 1 ? run + 1 : 1; prev = x; best = Math.max(best, run); }
   return best;
 }
-const fire = n => n >= 2 ? ` <span class="fire" title="${n} days in a row">🔥${n}</span>` : "";
-// ---------- badges: worked out from the attempts everyone can already see, nothing extra is stored ----------
-const BADGES = [
-  ["first", "⚓", "First voyage", "Finish your first daily quiz"],
-  ["sets7", "🧭", "Regular", "Finish 7 daily quizzes"],
-  ["sets30", "🚢", "Old salt", "Finish 30 daily quizzes"],
-  ["fifty", "🎯", "Half century", "Score 50 or more in one quiz"],
-  ["seventy", "🎣", "Big haul", "Score 70 or more in one quiz"],
-  ["perfect", "🏆", "Perfect ten", "Get all 10 right in one quiz"],
-  ["streak3", "🔥", "On fire", "Play 3 days in a row"],
-  ["streak7", "🌋", "Unstoppable", "Play 7 days in a row"],
-  ["quick", "⚡", "Lightning", "Get an answer right in under 5 seconds"],
-  ["lone", "🐺", "Lone wolf", "Be the only one to get a question right"],
-  ["lone10", "🦅", "Sharpshooter", "10 questions only you got right"],
-  ["daywin", "🥇", "Top of the day", "Score highest in a day's quiz (2 or more players)"],
-  ["daywin5", "👑", "Ruler of the seas", "Top 5 days' quizzes"],
-  ["week", "🏅", "Champion of the week", "Win a week (Sunday to Saturday)"],
-  ["topics", "🌍", "All-rounder", "Play every one of the 7 daily topics"],
-  ["thousand", "💰", "Treasure chest", "Reach 1,000 points in daily quizzes"],
-  ["pv", "🎖️", "Paisa Vasooli winner", "Top score in a Paisa Vasooli week"],
-];
-function badgesFor(all, p, d = today(), weeks = []) {
-  const fin = a => a.cur >= 0 && (a.done || a.day < d);
-  const daily_ = all.filter(a => daily(a) && fin(a));
-  const mine = daily_.filter(a => a.player === p);
-  const got = new Set();
-  const n = mine.length, pts = mine.reduce((x, a) => x + total(a), 0);
-  if (n >= 1) got.add("first"); if (n >= 7) got.add("sets7"); if (n >= 30) got.add("sets30");
-  if (mine.some(a => total(a) >= 50)) got.add("fifty");
-  if (mine.some(a => total(a) >= 70)) got.add("seventy");
-  if (mine.some(a => a.ok.filter(Boolean).length === a.n)) got.add("perfect");
-  const bs = bestStreak(all, p);
-  if (bs >= 3) got.add("streak3"); if (bs >= 7) got.add("streak7");
-  if (mine.some(a => a.ok.some((o, k) => o && a.secs && a.secs[k] != null && a.secs[k] < 5))) got.add("quick");
-  const u = (stats(daily_).find(r => r.p === p) || { u: 0 }).u;
-  if (u >= 1) got.add("lone"); if (u >= 10) got.add("lone10");
-  let wins = 0;
-  for (const a of mine) {
-    if (a.day >= d) continue;
-    const same = daily_.filter(x => x.day === a.day);
-    if (same.length >= 2 && total(a) > 0 && total(a) === Math.max(...same.map(total))) wins++;
-  }
-  if (wins >= 1) got.add("daywin"); if (wins >= 5) got.add("daywin5");
-  if (weekWinners(all.filter(daily), d).some(x => x.names.includes(p))) got.add("week");
-  if (new Set(mine.map(a => topicOf(a.day))).size >= 7) got.add("topics");
-  if (pts >= 1000) got.add("thousand");
-  for (const w of weeks) {
-    if (spState(w) !== "closed") continue;
-    const l = all.filter(a => special(a) && a.week === w.week && a.player !== SETTER && a.cur >= 0);
-    const top = Math.max(0, ...l.map(total));
-    if (top > 0 && l.some(a => a.player === p && total(a) === top)) { got.add("pv"); break; }
-  }
-  return got;
-}
-const medal = n => n ? ` <span class="medals" title="${n} badge${n === 1 ? "" : "s"}">🏅${n}</span>` : "";
-function badgesBox(got) {
-  return `<section class="st-wide">
-      <h2>Badges · ${got.size} of ${BADGES.length}</h2>
-      <div class="badges">${[...BADGES].sort((x, y) => got.has(y[0]) - got.has(x[0])).map(([k, icon, name, how]) => `<div class="badge${got.has(k) ? " on" : ""}">
-        <span class="b-i">${icon}</span><span class="b-t"><b>${esc(name)}</b><span>${esc(how)}</span></span></div>`).join("")}</div>
-    </section>`;
-}
 // weeks run Sunday to Saturday (each day starting 9:00 AM); week 0 is Sun 13 Dec to Sat 19 Dec 2026
 const weekOf = d => Math.floor(d / 7);
 const weekFirst = w => 7 * w, weekLast = w => 7 * w + 6;
@@ -831,9 +769,8 @@ function shareText(at, attempts) {
   const sq = at.ok.map((o, k) => o ? (at.pts && at.pts[k] < MAX_PTS ? "🟨" : "🟩") : at.given[k] ? "🟥" : "⬜");
   const lines = [];
   for (let i = 0; i < sq.length; i += 10) lines.push(sq.slice(i, i + 10).join(""));
-  const st = daily(at) ? streak(attempts, at.player) : 0;
   return `🧭 Magellan · ${special(at) ? SPECIAL : `Day ${at.day + 1}`} · ${dayDate(at.day)}\n`
-    + `${at.player}: ${total(at)}/${outOf(at)}${st >= 2 ? ` · 🔥${st}` : ""}\n${lines.join("\n")}\n${location.origin}${location.pathname}`;
+    + `${at.player}: ${total(at)}/${outOf(at)}\n${lines.join("\n")}\n${location.origin}${location.pathname}`;
 }
 async function shareResult(at) {
   let attempts = [];
@@ -902,16 +839,14 @@ async function statsPage(p) {
     return { o, w, l, t };
   }).filter(r => r.w + r.l + r.t);
   const sp = all.filter(a => special(a) && a.player === p && a.done);
-  const got = badgesFor(all, p, d, weeks);
   const tile = (n, label) => `<div class="tile"><b>${n}</b><span>${label}</span></div>`;
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">Ship's log</div>
-      <h1>${esc(p)}${fire(streak(all, p))}</h1>
+      <h1>${esc(p)}</h1>
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
     </section>
-    ${!mine.length ? `<p class="muted">No daily sets finished yet.</p><div class="statsgrid">${badgesBox(got)}</div>` : `<div class="statsgrid">
-    ${badgesBox(got)}
+    ${!mine.length ? `<p class="muted">No daily sets finished yet.</p>` : `<div class="statsgrid">
     <section class="st-wide">
       <h2>Daily sets</h2>
       <div class="tiles">

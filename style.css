@@ -518,20 +518,3 @@ textarea.hin { resize: vertical; }
 }
 .glogo { display: block; width: 100%; max-width: 320px; aspect-ratio: 1; object-fit: contain; margin: 18px auto; padding: 18px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(127,127,127,.25); }
 .glogo.small { max-width: 140px; padding: 10px; margin: 10px 0; }
-
-/* badges */
-.badges { display: grid; grid-template-columns: 1fr; gap: 8px; }
-.badge { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--rule); opacity: .45; filter: grayscale(1); }
-.badge.on { opacity: 1; filter: none; background: var(--card); border-color: rgba(176,141,87,.55); }
-.b-i { font-size: 26px; line-height: 1; width: 32px; text-align: center; }
-.b-t { display: flex; flex-direction: column; gap: 2px; }
-.b-t b { font-size: 15px; } .b-t span { font-size: 13px; color: var(--ink-2); }
-.medals { font-size: .8em; color: var(--ink-2); margin-left: 4px; white-space: nowrap; }
-@media (min-width: 560px) { .badges { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 980px) { .badges { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 559px) {
-  .badges { grid-template-columns: 1fr 1fr; gap: 6px; }
-  .badge { padding: 8px; gap: 8px; align-items: flex-start; }
-  .b-i { font-size: 20px; width: 24px; }
-  .b-t b { font-size: 13px; } .b-t span { font-size: 11px; }
-}
