@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215t";
-import { check, norm } from "./grade.js?v=20261215t";
+import { openStore } from "./store.js?v=20261215u";
+import { check, norm } from "./grade.js?v=20261215u";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -950,7 +950,7 @@ function hostedBox(all, hosted, p) {
     const st = hostedState(h), mine = all.find(a => a.mode === "hosted" && a.hid === h.id && a.player === p);
     const players = all.filter(a => a.mode === "hosted" && a.hid === h.id && a.done).length;
     let act;
-    if (h.host === p) act = `${st === "soon" ? `<button class="btn ghost small" data-hdel="${h.id}">Delete</button> ` : ""}<button class="btn ghost small" data-hres="${h.id}">${st === "closed" ? "Results" : `${players} played · Guest link`}</button>`;
+    if (h.host === p) act = `${st === "soon" ? `<button class="btn ghost small" data-hdel="${h.id}">Delete</button> ` : `<button class="btn small" data-hans="${h.id}">Everyone's answers (${players})</button> `}<button class="btn ghost small" data-hres="${h.id}">${st === "closed" ? "Results" : "Results · guest link"}</button>`;
     else if (st === "soon") act = `<span class="muted">Opens ${fmtAt(h.open)}</span>`;
     else if (st === "open") act = mine && mine.done ? `<button class="btn ghost small" data-hres="${h.id}">You ${total(mine)} · Review</button>` : `<button class="btn small" data-hplay="${h.id}">${mine ? "Continue" : "Play"}</button>`;
     else act = `<button class="btn ghost small" data-hres="${h.id}">${mine && mine.cur >= 0 ? `You ${total(mine)} · Results` : "Results"}</button>`;
@@ -973,6 +973,10 @@ function wireHosted(all, hosted, p) {
     catch (e) { b.disabled = false; alertBox(e.code === "permission-denied" ? "Hosted quizzes aren't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't start (${e.code || e.message}).`); }
   });
   $app.querySelectorAll("[data-hres]").forEach(b => b.onclick = () => hostedResults(b.dataset.hres));
+  $app.querySelectorAll("[data-hans]").forEach(b => b.onclick = () => {
+    const h = hosted.find(x => x.id === b.dataset.hans);
+    hostAnswers(h, all.filter(a => a.mode === "hosted" && a.hid === h.id && a.cur >= 0 && a.player !== h.host));
+  });
   $app.querySelectorAll("[data-hdel]").forEach(b => b.onclick = async () => {
     if (!confirmBox("Delete this quiz? It hasn't opened yet, so nobody has played it.")) return;
     try { await store.deleteHosted(b.dataset.hdel); home(); } catch (e) { alertBox(`Couldn't delete it (${e.code || e.message}).`); }
