@@ -34,6 +34,12 @@ service cloud.firestore {
     // flashcard progress: each player reads and writes only their own
     match /cards/{player} {
       allow read, write: if isPlayer(player) && signedInAs(player);
+      allow read: if signedInAs('Moderator');
+    }
+    // practice game scores: each player writes their own; the Moderator can read everyone's
+    match /play/{player} {
+      allow read, write: if isPlayer(player) && signedInAs(player);
+      allow read: if signedInAs('Moderator');
     }
     match /players/{player} {
       allow read: if true;

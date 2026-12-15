@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215l";
-import { check, norm } from "./grade.js?v=20261215l";
+import { openStore } from "./store.js?v=20261215m";
+import { check, norm } from "./grade.js?v=20261215m";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1091,6 +1091,7 @@ async function modHome() {
       <p class="lede">You don't play. Decide appeals, and open any quiz to see everyone's answers and mark one right or wrong.</p>
     </section>
     ${judgeList(appeals, MOD) || `<section><h2>Appeals to judge</h2><p class="muted">No appeals waiting.</p></section>`}
+    <section id="modplay"><h2>Games and flashcards</h2><p class="muted">Loading…</p></section>
     <section>
       <h2>Everyone's answers</h2>
       <ul class="voyages">${quizzes.map((q, i) => {
@@ -1107,6 +1108,44 @@ async function modHome() {
     catch (e) { alertBox(`Couldn't save that (${e.code || e.message}).`); b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = false); }
   });
   $app.querySelectorAll("[data-q]").forEach(b => b.onclick = () => modQuiz(quizzes[+b.dataset.q]));
+  modPlay(all);
+}
+// what each player has done in the practice games and with their flashcards
+async function modPlay(all) {
+  const box = document.getElementById("modplay"); if (!box) return;
+  const rows = await Promise.all(PLAYERS.map(async p => {
+    const [g, st] = await Promise.all([store.getPlay(p).catch(e => ({ err: e })), store.getCards(p).catch(e => ({ err: e }))]);
+    return { p, g, st };
+  }));
+  if (rows.every(r => r.g && r.g.err)) {
+    box.innerHTML = `<h2>Games and flashcards</h2><p class="muted">Can't read these yet. Sreehari needs to publish the latest Firestore rules.</p>`;
+    return;
+  }
+  const ago = t => !t ? "–" : fmtAt(t);
+  const games = Object.keys(GAMES);
+  const gameRows = rows.map(({ p, g }) => {
+    const list = g && !g.err ? games.filter(k => g[k]).map(k => ({ k, ...g[k] })) : [];
+    const n = list.reduce((s, x) => s + x.n, 0), r = list.reduce((s, x) => s + x.r, 0);
+    return `<tr><td>${esc(p)}</td><td class="num">${n || "–"}</td><td class="num">${n ? Math.round(100 * r / n) + "%" : "–"}</td>
+      <td>${list.length ? list.sort((x, y) => y.n - x.n).map(x => `${esc(GAMES[x.k].title)} <b>${x.r}/${x.n}</b>${x.best ? ` (best run ${x.best})` : ""}`).join(" · ") : `<span class="muted">No games yet</span>`}</td>
+      <td>${ago(list.reduce((t, x) => Math.max(t, x.t || 0), 0))}</td></tr>`;
+  }).join("");
+  const cardRows = rows.map(({ p, st }) => {
+    if (!st || st.err) return `<tr><td>${esc(p)}</td><td colspan="5" class="muted">Not synced yet</td></tr>`;
+    const deck = missed(all, p, st, new Set()), due = deck.filter(c => isDue(c)).length;
+    const cards = Object.entries(st).filter(([id]) => id !== "_cleared");
+    const reviewed = cards.filter(([, c]) => c.t).length, removed = cards.filter(([, c]) => c.removed).length;
+    const last = cards.reduce((t, [, c]) => Math.max(t, c.t || 0), 0);
+    const days = new Set((st._cleared || {}).days || []);
+    let k = studyDayNo(); if (!days.has(k)) k--; let run = 0; while (days.has(k)) { run++; k--; }
+    return `<tr><td>${esc(p)}</td><td class="num">${deck.length}</td><td class="num">${due}</td><td class="num">${reviewed}</td><td class="num">${run}</td><td>${ago(last)}</td></tr>`;
+  }).join("");
+  box.innerHTML = `<h2>Games</h2>
+    <div class="tablewrap"><table class="ledger modt"><thead><tr><th>Player</th><th class="num">Rounds</th><th class="num">Right</th><th>By game</th><th>Last played</th></tr></thead><tbody>${gameRows}</tbody></table></div>
+    <p class="fine">Counted from 15 Dec. Earlier practice rounds weren't saved anywhere.</p>
+    <h2>Flashcards</h2>
+    <div class="tablewrap"><table class="ledger modt"><thead><tr><th>Player</th><th class="num">In deck</th><th class="num">Due now</th><th class="num">Reviewed</th><th class="num">Cleared streak</th><th>Last review</th></tr></thead><tbody>${cardRows}</tbody></table></div>
+    <p class="fine">Reviewed counts cards rated at least once. Cleared streak is days in a row with every due card done.</p>`;
 }
 async function modQuiz(quiz) {
   header();
@@ -1194,8 +1233,8 @@ async function syncSrs(p) {
 // cards removed with the older "Got it, remove" button stay removed
 const oldRemoved = p => new Set(JSON.parse(localStorage.getItem(`magellan:cards-removed:${p}`) || "[]"));
 // finished quizzes only, so nobody gets cards for a set they're still playing
-const missed = (all, p) => {
-  const st = loadSrs(p), gone = oldRemoved(p), out = [];
+const missed = (all, p, st = loadSrs(p), gone = oldRemoved(p)) => {
+  const out = [];
   for (const a of all) {
     if (a.player !== p || !a.done || !(daily(a) || special(a)) || (special(a) && p === SETTER)) continue;
     a.ok.forEach((o, k) => {
@@ -1355,6 +1394,26 @@ function gamesBox() {
         <span class="gb-best">${gameBest(k) ? `Best <b>${gameBest(k)}</b>` : ""}</span><span class="gb-go">→</span></button>`).join("")}</div>
     </section>`;
 }
+// every round is counted (rounds, right, best run, last played) and saved for the player so the Moderator can see it
+const playKey = p => `magellan:play:${p}`;
+let playTimer = null, playLoaded = null;
+async function notePlay(g, ok) {
+  const p = me(); if (!p || p === MOD) return;
+  const k = playKey(p);
+  if (playLoaded !== p) {
+    // start from the saved copy, so two devices add up rather than overwrite
+    const remote = await store.getPlay(p).catch(() => null), local = JSON.parse(localStorage.getItem(k) || "{}");
+    const m = { ...(remote || {}) };
+    for (const [x, v] of Object.entries(local)) if (!m[x] || (v.t || 0) > (m[x].t || 0)) m[x] = v;
+    localStorage.setItem(k, JSON.stringify(m)); playLoaded = p;
+  }
+  const all = JSON.parse(localStorage.getItem(k) || "{}");
+  const r = all[g] || { n: 0, r: 0, best: 0, t: 0 };
+  r.n++; if (ok) r.r++; r.best = Math.max(r.best, gameBest(g)); r.t = Date.now();
+  all[g] = r; localStorage.setItem(k, JSON.stringify(all));
+  clearTimeout(playTimer);
+  playTimer = setTimeout(() => store.savePlay(p, JSON.parse(localStorage.getItem(k) || "{}")).catch(() => {}), 1500);
+}
 // a shuffled deck per game, kept on this device, so nothing repeats until you've seen every one
 function gameDeck(g, n) {
   const k = `magellan:game:${g}:deck`;
@@ -1406,6 +1465,7 @@ async function game(g) {
       let ok, extra = "";
       ok = check(given, { alts: it.alts || [it.n], k: "entity" }, names);
       played++; if (ok) { right++; streak++; if (streak > gameBest(g)) gameBest(g, streak); } else streak = 0;
+      notePlay(g, ok);
       document.getElementById("gf").hidden = true;
       const r = document.getElementById("gres"); r.hidden = false;
       r.innerHTML = `<div class="verdict ${ok ? "hit" : "miss"}">${ok ? "Correct" : given ? "Wrong" : "Passed"}${extra}</div>

@@ -64,6 +64,8 @@ function localStore() {
     // flashcard progress lives in this browser already in test mode
     async getCards(player) { return null; },
     async saveCards(player, st) {},
+    async getPlay(player) { return get("play:" + player, null); },
+    async savePlay(player, g) { put("play:" + player, g); },
     async attempts() { return get("attempts", []); },
     async attempt(id) { return get("attempts", []).find(a => a.id === id) || null; },
     async appeals() { return get("appeals", []); },
@@ -184,6 +186,12 @@ async function fireStore() {
       return s.exists() ? JSON.parse(s.data().st || "{}") : {};
     },
     async saveCards(player, st) { await fs.setDoc(fs.doc(db, "cards", player), { st: JSON.stringify(st), ts: Date.now() }); },
+    // practice games: rounds played, right and best run per game, one document per player (play/{player})
+    async getPlay(player) {
+      const s = await fs.getDoc(fs.doc(db, "play", player));
+      return s.exists() ? JSON.parse(s.data().g || "{}") : null;
+    },
+    async savePlay(player, g) { await fs.setDoc(fs.doc(db, "play", player), { g: JSON.stringify(g), ts: Date.now() }); },
     async attempts() {
       const qs = await fs.getDocs(fs.collection(db, "attempts"));
       return qs.docs.map(d => ({ id: d.id, ...d.data() }));
