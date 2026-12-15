@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215n";
-import { check, norm } from "./grade.js?v=20261215n";
+import { openStore } from "./store.js?v=20261215o";
+import { check, norm } from "./grade.js?v=20261215o";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1453,7 +1453,7 @@ async function game(g) {
   const round = () => {
     const [ix, pos] = deck.next(), it = items[ix];
     $app.innerHTML = `
-      <div class="qbar"><div class="kicker">${esc(G.title)}</div><button class="link back">Done</button></div>
+      <div class="qbar"><div class="kicker">${esc(G.title)}</div><div><button class="link" id="greset">Start over</button> <button class="link back">Done</button></div></div>
       <p class="fine gscore">${GUNIT[g] || "Round"} ${pos} of ${items.length} · ${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}</p>
       <div class="gplay"><div class="gpic">${gamePicture(g, it)}</div><div class="gside">
       <div class="q">${esc(G.ask)}</div>
@@ -1464,6 +1464,8 @@ async function game(g) {
       <div id="gres" hidden></div></div></div>`;
     document.body.dataset.page = "game";
     backBtns();
+    // a fresh shuffle from 1, with this session's score cleared (best run is kept)
+    document.getElementById("greset").onclick = () => { localStorage.removeItem(`magellan:game:${g}:deck`); game(g); };
     const $in = document.getElementById("gans"); $in.focus();
     const finish = given => {
       let ok, extra = "";
