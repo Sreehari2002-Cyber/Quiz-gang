@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215k";
-import { check, norm } from "./grade.js?v=20261215k";
+import { openStore } from "./store.js?v=20261215l";
+import { check, norm } from "./grade.js?v=20261215l";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1176,7 +1176,15 @@ async function syncSrs(p) {
   for (const id of oldRemoved(p)) if (!local[id]) local[id] = { removed: true, due: Infinity, t: 0 };
   const out = { ...remote };
   let changed = false;
+  // days on which every due card was cleared: keep the days from both copies
+  const days = [...new Set([...((remote._cleared || {}).days || []), ...((local._cleared || {}).days || [])])].sort((x, y) => x - y);
+  if (days.length) {
+    const t = Math.max((remote._cleared || {}).t || 0, (local._cleared || {}).t || 0);
+    if (JSON.stringify(days) !== JSON.stringify((remote._cleared || {}).days || [])) changed = true;
+    out._cleared = { t, days };
+  }
   for (const [id, c] of Object.entries(local)) {
+    if (id === "_cleared") continue;
     const r = remote[id];
     if (!r || (c.t || 0) > (r.t || 0)) { out[id] = c; if (JSON.stringify(r) !== JSON.stringify(c)) changed = true; }
   }
@@ -1222,8 +1230,25 @@ const fmtWhen = ms => {
   return d <= 1 ? (ms === studyDayStart(1) ? "at 4:00 AM" : `at ${fmtIST(ms).split(", ").pop()}`) : `in ${d} days, at 4:00 AM`;
 };
 
+// clearing streak: study days (4 AM to 4 AM) on which every due card was done, counted back from today
+const studyDayNo = (ms = Date.now()) => Math.floor((ms - CARD_DAY0) / DAY);
+function markCleared(p) {
+  const st = loadSrs(p), c = st._cleared || { days: [] }, d = studyDayNo();
+  if (c.days.includes(d)) return;
+  st._cleared = { t: Date.now(), days: [...c.days, d].slice(-400) };
+  saveSrs(p, st);
+}
+function clearStreak(p) {
+  const days = new Set(((loadSrs(p)._cleared || {}).days) || []);
+  let k = studyDayNo(); if (!days.has(k)) k--;
+  let n = 0; while (days.has(k)) { n++; k--; }
+  return n;
+}
 function cardsBox(all, p) {
   const deck = missed(all, p), due = deck.filter(c => isDue(c));
+  if (deck.length && !due.length) markCleared(p);
+  const run = clearStreak(p), best = (() => { let b = 0, r = 0, prev = -2; for (const x of ((loadSrs(p)._cleared || {}).days || [])) { r = x === prev + 1 ? r + 1 : 1; prev = x; b = Math.max(b, r); } return b; })();
+  const streakLine = deck.length ? `<p class="fine">Due cards cleared <b>${run}</b> day${run === 1 ? "" : "s"} in a row${best > run ? ` · best ${best}` : ""}. Clear every due card before 4:00 AM to keep it going.</p>` : "";
   const next = deck.filter(c => !isDue(c)).map(c => c.s.due).sort((x, y) => x - y)[0];
   const fresh = due.filter(c => !c.s).length;
   return `<section class="cards-box">
@@ -1232,6 +1257,7 @@ function cardsBox(all, p) {
         : due.length ? `<p class="lede"><b>${due.length}</b> due now${fresh ? ` (${fresh} new)` : ""} · ${deck.length} in your deck. Rate each one and it comes back just before you'd forget it.</p>
       <div class="actions"><button class="btn ghost" id="cards">Study ${due.length} card${due.length === 1 ? "" : "s"}</button></div>`
         : `<p class="lede">All caught up. ${deck.length} card${deck.length === 1 ? "" : "s"} in your deck, next one due ${fmtWhen(next)}.</p>`}
+      ${streakLine}
     </section>`;
 }
 async function flashcards(all, p) {
@@ -1250,10 +1276,13 @@ async function flashcards(all, p) {
   let done = 0;
   const show = () => {
     if (!q0.length) {
+      markCleared(p);
+      const run = clearStreak(p);
       $app.innerHTML = `<section class="hero center">
         <div class="kicker">Flashcards</div>
         <h1>All caught up.</h1>
         <p class="lede">${done} review${done === 1 ? "" : "s"} done. Each card comes back when it's due.</p>
+        <p class="fine">Due cards cleared ${run} day${run === 1 ? "" : "s"} in a row.</p>
         <div class="actions center"><button class="btn ghost back">Back to the deck</button></div>
       </section>`;
       return backBtns();
