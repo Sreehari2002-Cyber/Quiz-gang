@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261216c";
-import { check, norm, lev } from "./grade.js?v=20261216c";
+import { openStore } from "./store.js?v=20261216d";
+import { check, norm, lev } from "./grade.js?v=20261216d";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -588,7 +588,7 @@ async function leaderboard(tab = "daily") {
       body = `<section>
       ${filter}
       <h2>Hosted quizzes</h2>
-      ${ledgerTable(stats(hAtt), p)}
+      ${ledgerTable(stats(hAtt).filter(r => r.n), p)}
       <p class="fine">Every closed hosted quiz together, ranked by total points. Hosts don't score in their own quiz. Pick a quiz above to see its own table, live while it's open. <b>D</b> is for distinctive answers.</p>
       ${winners.length ? `<ul class="winners">${winners.map(x => `<li><button class="link" data-tab="hosted:${x.h.id}">${esc(x.h.title)}</button> by ${esc(x.h.host)} · closed ${fmtAt(x.h.close)}: ${x.names.length ? `<b>${x.names.map(esc).join(" and ")}</b> with ${x.top} points` : `nobody scored`} (${x.n} played)</li>`).join("")}</ul>` : `<p class="fine">No hosted quiz has closed yet.</p>`}
     </section>`;
@@ -1089,7 +1089,7 @@ async function hostedResults(hid, justDone = false) {
   if (justDone && mine) return review(mine, null, list);
   // the crew (minus the host) plus every guest who played
   const who = [...new Set([...(guestHid ? [] : PLAYERS), ...list.map(a => a.player)])].filter(x => x !== h.host);
-  const rows = marked ? stats(list, who).filter(r => r.n || !guestHid) : [];
+  const rows = marked ? stats(list, who).filter(r => r.n) : [];
   const canPlay = st === "open" && p !== h.host && !(mineRaw && mineRaw.done);
   $app.innerHTML = `
     <section class="hero">
@@ -1102,7 +1102,7 @@ async function hostedResults(hid, justDone = false) {
     </section>
     ${st === "soon" ? "" : `<section>
       <h2>${closed ? "Results" : "Results so far"}</h2>
-      ${marked ? ledgerTable(rows, p) : `<p class="muted">Finish the quiz to see your score and the right answers.</p>`}
+      ${marked ? (rows.length ? ledgerTable(rows, p) : `<p class="muted">Nobody has finished it yet.</p>`) : `<p class="muted">Finish the quiz to see your score and the right answers.</p>`}
       ${marked && !closed ? `<p class="fine">Only players who have finished are shown. Final when it closes, ${fmtAt(h.close)}.</p>` : ""}
     </section>`}`;
   backBtns();
