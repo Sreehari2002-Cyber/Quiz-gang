@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261216a";
-import { check, norm } from "./grade.js?v=20261216a";
+import { openStore } from "./store.js?v=20261216b";
+import { check, norm } from "./grade.js?v=20261216b";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -99,7 +99,12 @@ function partHits(given, parts) {
   return parts.map(alts => pieces.some(x => check(x, { alts, k: "entity" }, null))
     || alts.some(a => { const n = norm(a); return n.length >= 4 && whole.includes(` ${n} `); }));
 }
-const partPts = (secs, hits) => Math.round(pointsFor(secs) * hits.filter(Boolean).length / hits.length * 10) / 10;
+// from Thu 17 Dec (day 4) a multi-part question gets 30 extra seconds; points keep the same time ratio
+// (full points in the first half of the time, then 1 point less per twelfth of it)
+const EXTRA_FROM = 4, EXTRA_SECS = 30;
+const limitFor = (at, q) => partsFor(at, q) && at.day >= EXTRA_FROM ? SECONDS + EXTRA_SECS : SECONDS;
+const ptsIn = (secs, lim = SECONDS) => pointsFor(secs * SECONDS / lim);
+const partPts = (secs, hits, lim = SECONDS) => Math.round(ptsIn(secs, lim) * hits.filter(Boolean).length / hits.length * 10) / 10;
 // re-mark saved answers to multi-part questions (also fixes answers typed in one box before the boxes existed)
 function applyParts(a) {
   if (a.mode !== "daily" || a.day < PARTS_FROM || !a.pts) return a;
@@ -111,7 +116,8 @@ function applyParts(a) {
     if (!parts || a.given[k] == null) return;
     const h = partHits(a.given[k], parts);
     hits[k] = h; ok[k] = h.every(Boolean);
-    pts[k] = partPts(a.secs && a.secs[k] != null ? a.secs[k] : SECONDS, h);
+    const lim = (a.lim && a.lim[k]) || SECONDS;
+    pts[k] = partPts(a.secs && a.secs[k] != null ? a.secs[k] : lim, h, lim);
   });
   return { ...a, ok, pts, hits, score: Math.round(pts.reduce((x, y) => x + y, 0) * 10) / 10 };
 }
@@ -266,7 +272,7 @@ function withAppeals(at, appeals) {
   if ((!won.length && !unpaid.length) || !at.pts) return at;
   const ok = [...at.ok], pts = [...at.pts], given = [...at.given], secs = at.secs ? [...at.secs] : at.secs;
   for (const x of won) { if (x.as) given[x.k] = x.as; if (x.secs != null && secs) secs[x.k] = x.secs; }
-  const timed = k => pointsFor(secs && secs[k] != null ? secs[k] : SECONDS);
+  const timed = k => { const lim = (at.lim && at.lim[k]) || SECONDS; return ptsIn(secs && secs[k] != null ? secs[k] : lim, lim); };
   for (const k of unpaid) pts[k] = timed(k);
   for (const x of won) { ok[x.k] = true; pts[x.k] = timed(x.k); }
   return { ...at, ok, pts, given, secs, score: Math.round(pts.reduce((s, v) => s + v, 0) * 10) / 10 };
@@ -618,23 +624,25 @@ async function play(at) {
   let i = at.cur;
   // a question that was on screen when the page was closed counts as unanswered
   const pts = at.pts ? [...at.pts] : at.ok.map(x => x ? MAX_PTS : 0), secs = at.secs ? [...at.secs] : Array(at.n).fill(null);
+  const lim = at.lim ? [...at.lim] : Array(at.n).fill(SECONDS);
   if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
   i = i + 1;
   const score = () => Math.round(pts.reduce((s, x) => s + x, 0) * 10) / 10;
 
   const next = async () => {
     if (i >= at.n) {
-      await store.update(at.id, { given, ok, pts, secs, score: score(), done: true, cur: at.n - 1 });
+      await store.update(at.id, { given, ok, pts, secs, lim, score: score(), done: true, cur: at.n - 1 });
       if (at.mode === "hosted") return hostedResults(at.hid, true);
-      return review({ ...at, given, ok, pts, secs, score: score(), done: true }, qs);
+      return review({ ...at, given, ok, pts, secs, lim, score: score(), done: true }, qs);
     }
     const q = qs[i], parts = partsFor(at, q);
-    await store.update(at.id, { cur: i, given, ok, pts, secs, score: score() });
-    const end = Date.now() + SECONDS * 1000;
+    await store.update(at.id, { cur: i, given, ok, pts, secs, lim, score: score() });
+    const LIM = limitFor(at, q); lim[i] = LIM;
+    const end = Date.now() + LIM * 1000;
     $app.innerHTML = `
       <div class="qbar">
         <div class="kicker">${special(at) ? `<span class="sp-k">${SPECIAL}</span>` : ""}${at.mode === "hosted" ? `<span class="sp-k">${esc(hostedTitle(at.hid))}</span>` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
-        <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${SECONDS}</span></div>
+        <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${LIM}</span></div>
       </div>
       <div class="timer" id="tm"><div style="width:100%"></div></div>
       <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (at.mode === "hosted" ? "done" : ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
@@ -655,8 +663,8 @@ async function play(at) {
       if (doneQ) return; doneQ = true; clearInterval(tick);
       const vals = [...$app.querySelectorAll(".pans")].map(x => x.value.trim());
       given[i] = parts ? (vals.some(Boolean) ? vals.join(" | ") : "") : $ans.value.trim();
-      secs[i] = Math.min(SECONDS, Math.round((Date.now() - (end - SECONDS * 1000)) / 100) / 10);
-      if (parts) { const h = partHits(given[i], parts); ok[i] = h.every(Boolean); pts[i] = partPts(secs[i], h); }
+      secs[i] = Math.min(LIM, Math.round((Date.now() - (end - LIM * 1000)) / 100) / 10);
+      if (parts) { const h = partHits(given[i], parts); ok[i] = h.every(Boolean); pts[i] = partPts(secs[i], h, LIM); }
       else { ok[i] = at.mode === "hosted" ? false : check(given[i], q, nm); pts[i] = ok[i] ? pointsFor(secs[i]) : 0; }
       i++;
       next();
@@ -665,9 +673,9 @@ async function play(at) {
       const left = Math.max(0, end - Date.now());
       const s = Math.ceil(left / 1000);
       document.getElementById("secs").textContent = s;
-      document.getElementById("worth").textContent = `${pointsFor(SECONDS - left / 1000)} pts`;
+      document.getElementById("worth").textContent = `${ptsIn(LIM - left / 1000, LIM)} pts`;
       const tm = document.getElementById("tm");
-      tm.firstChild.style.width = (left / (SECONDS * 10)) + "%";
+      tm.firstChild.style.width = (left / (LIM * 10)) + "%";
       tm.classList.toggle("low", s <= 10);
       if (left <= 0) submit();
     }, 250);
