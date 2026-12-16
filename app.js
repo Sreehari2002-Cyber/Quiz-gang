@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261216b";
-import { check, norm } from "./grade.js?v=20261216b";
+import { openStore } from "./store.js?v=20261216c";
+import { check, norm, lev } from "./grade.js?v=20261216c";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -558,19 +558,41 @@ async function leaderboard(tab = "daily") {
       ${ledgerTable(stats(pool), p, deco)}
       <p class="fine">${t === "all" ? "Every daily set of every topic, ranked by total points." : `Only the ${esc(TOPICS[t])} days, ranked by total points.`} <b>D</b> is for distinctive answers. Tap a name for their stats.</p>
     </section>`;
-  } else if (tab === "hosted") {
+  } else if (tab.startsWith("hosted")) {
+    const pick = tab.split(":")[1] || "all";
     const done = hosted.filter(h => hostedState(h) === "closed").sort((x, y) => y.close - x.close);
-    const hAtt = all.filter(a => a.mode === "hosted" && a.cur >= 0 && !a.pending && done.some(h => h.id === a.hid && h.host !== a.player));
-    const winners = done.map(h => {
-      const l = hAtt.filter(a => a.hid === h.id), top = Math.max(0, ...l.map(total));
-      return { h, n: l.length, top, names: top > 0 ? l.filter(a => total(a) === top).map(a => a.player) : [] };
-    });
-    body = `<section>
+    const shown = hosted.filter(h => hostedState(h) !== "soon").sort((x, y) => y.open - x.open);
+    const filter = `<label class="hfilter"><span class="fine">Show</span>
+        <select id="hsel"><option value="all"${pick === "all" ? " selected" : ""}>All closed quizzes together</option>
+        ${shown.map(h => `<option value="${esc(h.id)}"${pick === h.id ? " selected" : ""}>${esc(h.title)} · by ${esc(h.host)}${hostedState(h) === "open" ? " · live" : ""}</option>`).join("")}</select></label>`;
+    const h = pick === "all" ? null : hosted.find(x => x.id === pick);
+    if (h) {
+      const st = hostedState(h), closed = st === "closed";
+      const mineH = all.find(a => a.mode === "hosted" && a.hid === h.id && a.player === p);
+      const list = all.filter(a => a.mode === "hosted" && a.hid === h.id && a.cur >= 0 && a.player !== h.host && !a.pending && (closed || a.done));
+      const can = !!h.keys && (closed || p === h.host || (mineH && mineH.done));
+      const who = [...new Set([...PLAYERS, ...list.map(a => a.player)])].filter(x => x !== h.host);
+      body = `<section>
+      ${filter}
+      <h2>${esc(h.title)} · ${closed ? "final" : "live"}</h2>
+      ${can ? ledgerTable(stats(list, who).filter(r => r.n), p) : `<p class="muted">Finish this quiz to see its live table.</p>`}
+      <p class="fine">By ${esc(h.host)} · ${h.qs.length} questions · ${closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}. Players who have finished so far, updated every time you open this page`}. The host doesn't score in their own quiz.</p>
+      <div class="actions"><button class="btn ghost" data-hres="${h.id}">${!closed && !(mineH && mineH.done) && p !== h.host ? "Play it" : "Open the quiz"}</button></div>
+    </section>`;
+    } else {
+      const hAtt = all.filter(a => a.mode === "hosted" && a.cur >= 0 && !a.pending && done.some(x => x.id === a.hid && x.host !== a.player));
+      const winners = done.map(x => {
+        const l = hAtt.filter(a => a.hid === x.id), top = Math.max(0, ...l.map(total));
+        return { h: x, n: l.length, top, names: top > 0 ? l.filter(a => total(a) === top).map(a => dn(a.player)) : [] };
+      });
+      body = `<section>
+      ${filter}
       <h2>Hosted quizzes</h2>
       ${ledgerTable(stats(hAtt), p)}
-      <p class="fine">Every closed hosted quiz together, ranked by total points. Hosts don't score in their own quiz. <b>D</b> is for distinctive answers.</p>
-      ${winners.length ? `<ul class="winners">${winners.map(x => `<li><button class="link" data-hres="${x.h.id}">${esc(x.h.title)}</button> by ${esc(x.h.host)} · closed ${fmtAt(x.h.close)}: ${x.names.length ? `<b>${x.names.map(esc).join(" and ")}</b> with ${x.top} points` : `nobody scored`} (${x.n} played)</li>`).join("")}</ul>` : `<p class="fine">No hosted quiz has closed yet. Host one from the home page.</p>`}
+      <p class="fine">Every closed hosted quiz together, ranked by total points. Hosts don't score in their own quiz. Pick a quiz above to see its own table, live while it's open. <b>D</b> is for distinctive answers.</p>
+      ${winners.length ? `<ul class="winners">${winners.map(x => `<li><button class="link" data-tab="hosted:${x.h.id}">${esc(x.h.title)}</button> by ${esc(x.h.host)} · closed ${fmtAt(x.h.close)}: ${x.names.length ? `<b>${x.names.map(esc).join(" and ")}</b> with ${x.top} points` : `nobody scored`} (${x.n} played)</li>`).join("")}</ul>` : `<p class="fine">No hosted quiz has closed yet.</p>`}
     </section>`;
+    }
   } else if (tab === "special") {
     const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
     body = `<section>
@@ -611,6 +633,7 @@ async function leaderboard(tab = "daily") {
     <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`;
   document.body.dataset.page = "lb";
   $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => leaderboard(b.dataset.tab));
+  const hsel = document.getElementById("hsel"); if (hsel) hsel.onchange = () => leaderboard("hosted:" + hsel.value);
   $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
   $app.querySelectorAll("[data-hres]").forEach(b => b.onclick = () => hostedResults(b.dataset.hres));
   document.getElementById("back").onclick = home;
@@ -963,12 +986,32 @@ async function loadHosted(attempts = []) {
   await Promise.all(list.map(async h => { h.keys = hostedState(h) === "closed" || h.host === p || finished(h) ? await store.hostedKeys(h.id) : null; }));
   return (hostedCache = list.sort((x, y) => y.open - x.open));
 }
+// hosted answers are marked more kindly than the daily bank: no look-alike-name rule and more room for typos
+function checkLoose(given, item) {
+  if (check(given, item, null)) return true;
+  if (item.k === "year") return false;
+  const g = norm(given), gs = g.replace(/ /g, "");
+  if (!g || /^\d+$/.test(g)) return false;
+  for (const a of item.alts.map(norm).filter(Boolean)) {
+    const as = a.replace(/ /g, "");
+    if (/^\d+$/.test(as)) continue;
+    const max = as.length <= 3 ? 0 : as.length <= 5 ? 1 : as.length <= 8 ? 2 : Math.ceil(as.length * 0.3);
+    if (lev(gs, as, max) <= max) return true;
+    // typed more or less than the key: "the eiffel tower paris" for "eiffel tower", "gauguin" for "paul gauguin"
+    const [short, long] = gs.length < as.length ? [gs, as] : [as, gs];
+    if (short.length >= 5 && short.length >= long.length * 0.6 && long.includes(short)) return true;
+    // a person's surname on its own, misspelt or not: "van gough" for "vincent van gogh"
+    const last = a.split(" ").pop();
+    if (a.includes(" ") && last.length >= 4 && g.split(" ").some(t => lev(t, last, last.length <= 5 ? 1 : 2) <= (last.length <= 5 ? 1 : 2))) return true;
+  }
+  return false;
+}
 const keyItem = (h, k) => { const x = h.keys.keys[k]; return { a: x.a, alts: x.alts, k: x.kind || "entity" }; };
 function gradeHosted(a, hosted, nm) {
   if (a.mode !== "hosted") return a;
   const h = hosted.find(x => x.id === a.hid);
   if (!h || !h.keys) return { ...a, pending: true };
-  const ok = a.given.map((g, k) => !!g && check(g, keyItem(h, k), nm));
+  const ok = a.given.map((g, k) => !!g && checkLoose(g, keyItem(h, k)));
   const pts = ok.map((o, k) => o ? pointsFor(a.secs && a.secs[k] != null ? a.secs[k] : SECONDS) : 0);
   return { ...a, ok, pts, score: pts.reduce((x, y) => x + y, 0) };
 }
