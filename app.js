@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261215u";
-import { check, norm } from "./grade.js?v=20261215u";
+import { openStore } from "./store.js?v=20261216a";
+import { check, norm } from "./grade.js?v=20261216a";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -86,6 +86,35 @@ const dayIds = d => {
   const n = topicRun(d) * PER_QUIZ;
   return n + PER_QUIZ <= (topicSize[t] || 0) ? Array.from({ length: PER_QUIZ }, (_, i) => `${t}:${n + i}`) : [];
 };
+// ---------- questions with several parts (data/parts.json) ----------
+// From Wed 16 Dec (day 3), a daily question that asks for two (or more) things is worth an equal share of its
+// points per part: 5 + 5 for two parts. Each part still loses points with time in the same ratio.
+const PARTS_FROM = 3;
+let PARTS = {};
+const partsFor = (at, q) => at && at.mode === "daily" && at.day >= PARTS_FROM && q ? PARTS[String(q.id)] || null : null;
+function partHits(given, parts) {
+  const raw = String(given || "");
+  const pieces = raw.split(/\s*(?:\||,|;|\/|&|\n|\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
+  const whole = ` ${norm(raw)} `;
+  return parts.map(alts => pieces.some(x => check(x, { alts, k: "entity" }, null))
+    || alts.some(a => { const n = norm(a); return n.length >= 4 && whole.includes(` ${n} `); }));
+}
+const partPts = (secs, hits) => Math.round(pointsFor(secs) * hits.filter(Boolean).length / hits.length * 10) / 10;
+// re-mark saved answers to multi-part questions (also fixes answers typed in one box before the boxes existed)
+function applyParts(a) {
+  if (a.mode !== "daily" || a.day < PARTS_FROM || !a.pts) return a;
+  const ids = dayIds(a.day);
+  if (!ids.some(id => PARTS[String(id)])) return a;
+  const ok = [...a.ok], pts = [...a.pts], hits = [];
+  ids.forEach((id, k) => {
+    const parts = PARTS[String(id)];
+    if (!parts || a.given[k] == null) return;
+    const h = partHits(a.given[k], parts);
+    hits[k] = h; ok[k] = h.every(Boolean);
+    pts[k] = partPts(a.secs && a.secs[k] != null ? a.secs[k] : SECONDS, h);
+  });
+  return { ...a, ok, pts, hits, score: Math.round(pts.reduce((x, y) => x + y, 0) * 10) / 10 };
+}
 const dayLabel = d => `Day ${d + 1} · ${dayDate(d)} · ${TOPICS[topicOf(d)]}`;
 // ---------- Paisa Vasooli: the Sunday special ----------
 // Questions are written by the gang and stored in data/special/<sunday date>.json (same row format as the bank).
@@ -240,7 +269,7 @@ function withAppeals(at, appeals) {
   const timed = k => pointsFor(secs && secs[k] != null ? secs[k] : SECONDS);
   for (const k of unpaid) pts[k] = timed(k);
   for (const x of won) { ok[x.k] = true; pts[x.k] = timed(x.k); }
-  return { ...at, ok, pts, given, secs, score: pts.reduce((s, v) => s + v, 0) };
+  return { ...at, ok, pts, given, secs, score: Math.round(pts.reduce((s, v) => s + v, 0) * 10) / 10 };
 }
 // One table for every quiz (daily sets and Paisa Vasooli): total points, plus "D" (distinctive answer) for each question
 // that only one player got right (needs at least two players on that quiz).
@@ -591,7 +620,7 @@ async function play(at) {
   const pts = at.pts ? [...at.pts] : at.ok.map(x => x ? MAX_PTS : 0), secs = at.secs ? [...at.secs] : Array(at.n).fill(null);
   if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
   i = i + 1;
-  const score = () => pts.reduce((s, x) => s + x, 0);
+  const score = () => Math.round(pts.reduce((s, x) => s + x, 0) * 10) / 10;
 
   const next = async () => {
     if (i >= at.n) {
@@ -599,7 +628,7 @@ async function play(at) {
       if (at.mode === "hosted") return hostedResults(at.hid, true);
       return review({ ...at, given, ok, pts, secs, score: score(), done: true }, qs);
     }
-    const q = qs[i];
+    const q = qs[i], parts = partsFor(at, q);
     await store.update(at.id, { cur: i, given, ok, pts, secs, score: score() });
     const end = Date.now() + SECONDS * 1000;
     $app.innerHTML = `
@@ -613,7 +642,9 @@ async function play(at) {
       ${cat(q.c)}
       <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div><div class="qpics">${pics(q)}</div>
       <form id="f" class="answer" autocomplete="off">
-        <input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        ${parts ? `<p class="parts-note">${parts.length} answers needed, ${Math.round(MAX_PTS / parts.length * 10) / 10} points each. Type one in each box, in the order asked.</p>` : ""}
+        ${parts ? parts.map((_, j) => `<input type="text" class="pans" ${j ? "" : `id="ans"`} placeholder="Answer ${j + 1}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="${j === parts.length - 1 ? "send" : "next"}">`).join("")
+          : `<input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">`}
         <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form></div></div>`;
     document.body.dataset.page = "play";
@@ -622,10 +653,11 @@ async function play(at) {
     let doneQ = false;
     const submit = async () => {
       if (doneQ) return; doneQ = true; clearInterval(tick);
-      given[i] = $ans.value.trim();
-      ok[i] = at.mode === "hosted" ? false : check(given[i], q, nm);
+      const vals = [...$app.querySelectorAll(".pans")].map(x => x.value.trim());
+      given[i] = parts ? (vals.some(Boolean) ? vals.join(" | ") : "") : $ans.value.trim();
       secs[i] = Math.min(SECONDS, Math.round((Date.now() - (end - SECONDS * 1000)) / 100) / 10);
-      pts[i] = ok[i] ? pointsFor(secs[i]) : 0;
+      if (parts) { const h = partHits(given[i], parts); ok[i] = h.every(Boolean); pts[i] = partPts(secs[i], h); }
+      else { ok[i] = at.mode === "hosted" ? false : check(given[i], q, nm); pts[i] = ok[i] ? pointsFor(secs[i]) : 0; }
       i++;
       next();
     };
@@ -640,9 +672,12 @@ async function play(at) {
       if (left <= 0) submit();
     }, 250);
     // an Enter or tap meant for the last question can land on this one: ignore an empty submit in its first 3 s
-    const shown = Date.now(), tooSoon = () => Date.now() - shown < 3000 && !$ans.value.trim();
+    const shown = Date.now(), tooSoon = () => Date.now() - shown < 3000 && ![...$app.querySelectorAll(".pans, #ans")].some(x => x.value.trim());
+    // Enter in an earlier box moves to the next one
+    const boxes = [...$app.querySelectorAll(".pans")];
+    boxes.slice(0, -1).forEach((b, j) => b.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); boxes[j + 1].focus(); } }));
     document.getElementById("f").onsubmit = e => { e.preventDefault(); if (!tooSoon()) submit(); };
-    document.getElementById("skip").onclick = () => { if (Date.now() - shown < 3000) return; $ans.value = ""; submit(); };
+    document.getElementById("skip").onclick = () => { if (Date.now() - shown < 3000) return; $app.querySelectorAll(".pans, #ans").forEach(x => x.value = ""); submit(); };
   };
   next();
 }
@@ -716,7 +751,10 @@ async function review(at, qs, list) {
     </section>
     <ol class="review">${qs.map((q, k) => {
       const g = at.given[k];
-      const verdict = at.ok[k]
+      const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts) : null, nh = hits ? hits.filter(Boolean).length : 0;
+      const verdict = hits && nh && !at.ok[k]
+        ? `<span class="half-t">${nh} of ${parts.length} parts right · ${at.pts[k]} pts${at.secs && at.secs[k] != null ? ` · ${at.secs[k]} s` : ""}</span>`
+        : at.ok[k]
         ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${at.secs[k]} s` : ""}</span>`
         : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${at.secs[k]} s` : ""}</span>`;
       return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(g)}</b>` : ""}</span></div>
@@ -902,7 +940,7 @@ async function loadAll() {
   const hosted = await loadHosted(all);
   appeals = grantsFor(appeals);
   for (const a of all) if (a.name && isGuest(a.player)) NAMES[a.player] = a.name;
-  return { all: all.map(a => withAppeals(gradeHosted(a, hosted, nm), appeals)), raw: all, weeks, appeals, hosted };
+  return { all: all.map(a => withAppeals(applyParts(gradeHosted(a, hosted, nm)), appeals)), raw: all, weeks, appeals, hosted };
 }
 // ---------- hosted quizzes: anyone in the crew sets one for the others ----------
 // Questions live in Firestore hosted/{id}; the answers sit in hostedKeys/{id}, which the rules only let
@@ -1611,8 +1649,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 
 (async function main() {
   try {
-    [store, meta, topicSize] = await Promise.all([openStore(), fetch("data/meta.json", { cache: "no-cache" }).then(r => r.json()),
-      fetch("data/topics/index.json", { cache: "no-cache" }).then(r => r.json()).catch(() => ({}))]);
+    [store, meta, topicSize, PARTS] = await Promise.all([openStore(), fetch("data/meta.json", { cache: "no-cache" }).then(r => r.json()),
+      fetch("data/topics/index.json", { cache: "no-cache" }).then(r => r.json()).catch(() => ({})),
+      fetch("data/parts.json", { cache: "no-cache" }).then(r => r.json()).catch(() => ({}))]);
   } catch (e) {
     $app.innerHTML = `<div class="notice">Could not load the quiz: ${esc(e.message)}</div>`;
     return;

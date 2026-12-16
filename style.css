@@ -522,3 +522,8 @@ textarea.hin { resize: vertical; }
 .modt td { font-size: 15px; vertical-align: top; }
 .modt td:nth-child(4) { min-width: 260px; }
 #modplay h2{margin-top:28px}
+/* questions with several answers */
+.half-t { color: #a8660b; font-weight: 600; }
+[data-theme="dark"] .half-t { color: #e0a84a; }
+.parts-note { font-size: 15px; color: var(--ink-2); margin: 10px 0 0; }
+.answer .pans + .pans { margin-top: 12px; }

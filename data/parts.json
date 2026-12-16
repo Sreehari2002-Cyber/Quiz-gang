@@ -1,0 +1,14 @@
+{
+  "_note": "Questions that ask for more than one answer: question id -> list of parts, each a list of accepted answers. Each part is worth an equal share of the question's points.",
+  "sci:1": [["Gagandeep Kang", "Kang", "Gagandeep"], ["Rotavirus", "Rotavirus vaccine", "Rotavac"]],
+  "sci:3": [["Rhododendron", "Rhododendron arboreum", "Burans", "Buransh"], ["Fukushima"]],
+  "sci:4": [["Coyote-wolf hybrid", "Coyote wolf hybrid", "Coywolf hybrid", "Hybrid", "Wolf-coyote hybrid", "Crossbreed", "Cross breed"], ["Global warming", "Climate change", "Melting sea ice", "Melting ice"]],
+  "sci:5": [["Sadhvi Pragya", "Pragya Thakur", "Pragya Singh Thakur", "Sadhvi Pragya Singh Thakur", "Pragya"], ["Gaumutra", "Gomutra", "Gau mutra", "Cow urine", "Cow piss"]],
+  "biz:1": [["Neander"], ["Opel"]],
+  "spo:3": [["Dilip Sardesai", "Sardesai"], ["He captained Sunil Gavaskar", "Sunil Gavaskar", "Gavaskar", "Captained Gavaskar"]],
+  "spo:9": [["Robert Kubica", "Kubica"], ["Sebastian Vettel", "Vettel"]],
+  "ent:9": [["Pete Hegseth", "Hegseth"], ["Halle Berry", "Berry"], ["Monster's Ball", "Monsters Ball"]],
+  "art:14": [["Dodo"], ["Siberian Crane"]],
+  "sci:18": [["Daniel Gilbert", "Dan Gilbert", "Gilbert"], ["Stumbling on Happiness"]],
+  "sci:19": [["Golden Rule"], ["Categorical Imperative"]]
+}
