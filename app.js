@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261216d";
-import { check, norm, lev } from "./grade.js?v=20261216d";
+import { openStore } from "./store.js?v=20261216e";
+import { check, norm, lev } from "./grade.js?v=20261216e";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -980,8 +980,14 @@ async function loadAll() {
 let hostedCache = null;
 const hostedState = h => Date.now() < h.open ? "soon" : Date.now() <= h.close ? "open" : "closed";
 const hostedTitle = hid => { const h = (hostedCache || []).find(x => x.id === hid); return h ? `${h.title} · by ${h.host}` : "Hosted quiz"; };
+// fixes to hosted questions after they were published (a hosted quiz can't be edited in Firestore)
+const HOSTED_FIX = {
+  // "Words of 2026" Q9: the question gave the answer away ("commonly expressed as P(doom)")
+  FUc6ryBjEC9cwfahDclw: { 8: "Which term refers to the estimated probability of artificial intelligence causing the collapse of human civilisation and featured on Collins Dictionary's 2026 Word of the Year shortlist?" },
+};
 async function loadHosted(attempts = []) {
   const list = await store.hostedList().catch(() => []), p = me();
+  for (const h of list) for (const [k, q] of Object.entries(HOSTED_FIX[h.id] || {})) if (h.qs[k]) h.qs[k] = { ...h.qs[k], q };
   const finished = h => attempts.some(a => a.mode === "hosted" && a.hid === h.id && a.player === p && a.done);
   await Promise.all(list.map(async h => { h.keys = hostedState(h) === "closed" || h.host === p || finished(h) ? await store.hostedKeys(h.id) : null; }));
   return (hostedCache = list.sort((x, y) => y.open - x.open));
