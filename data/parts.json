@@ -1,14 +1,636 @@
 {
-  "_note": "Questions that ask for more than one answer: question id -> list of parts, each a list of accepted answers. Each part is worth an equal share of the question's points.",
-  "sci:1": [["Gagandeep Kang", "Kang", "Gagandeep"], ["Rotavirus", "Rotavirus vaccine", "Rotavac"]],
-  "sci:3": [["Rhododendron", "Rhododendron arboreum", "Burans", "Buransh"], ["Fukushima"]],
-  "sci:4": [["Coyote-wolf hybrid", "Coyote wolf hybrid", "Coywolf hybrid", "Hybrid", "Wolf-coyote hybrid", "Crossbreed", "Cross breed"], ["Global warming", "Climate change", "Melting sea ice", "Melting ice"]],
-  "sci:5": [["Sadhvi Pragya", "Pragya Thakur", "Pragya Singh Thakur", "Sadhvi Pragya Singh Thakur", "Pragya"], ["Gaumutra", "Gomutra", "Gau mutra", "Cow urine", "Cow piss"]],
-  "biz:1": [["Neander"], ["Opel"]],
-  "spo:3": [["Dilip Sardesai", "Sardesai"], ["He captained Sunil Gavaskar", "Sunil Gavaskar", "Gavaskar", "Captained Gavaskar"]],
-  "spo:9": [["Robert Kubica", "Kubica"], ["Sebastian Vettel", "Vettel"]],
-  "ent:9": [["Pete Hegseth", "Hegseth"], ["Halle Berry", "Berry"], ["Monster's Ball", "Monsters Ball"]],
-  "art:14": [["Dodo"], ["Siberian Crane"]],
-  "sci:18": [["Daniel Gilbert", "Dan Gilbert", "Gilbert"], ["Stumbling on Happiness"]],
-  "sci:19": [["Golden Rule"], ["Categorical Imperative"]]
+ "_note": "Questions that ask for more than one answer: question id -> list of parts, each a list of accepted answers. Each part is worth an equal share of the question's points.",
+ "sci:1": [
+  [
+   "Gagandeep Kang",
+   "Kang",
+   "Gagandeep"
+  ],
+  [
+   "Rotavirus",
+   "Rotavirus vaccine",
+   "Rotavac"
+  ]
+ ],
+ "sci:3": [
+  [
+   "Rhododendron",
+   "Rhododendron arboreum",
+   "Burans",
+   "Buransh"
+  ],
+  [
+   "Fukushima"
+  ]
+ ],
+ "sci:4": [
+  [
+   "Coyote-wolf hybrid",
+   "Coyote wolf hybrid",
+   "Coywolf hybrid",
+   "Hybrid",
+   "Wolf-coyote hybrid",
+   "Crossbreed",
+   "Cross breed"
+  ],
+  [
+   "Global warming",
+   "Climate change",
+   "Melting sea ice",
+   "Melting ice"
+  ]
+ ],
+ "sci:5": [
+  [
+   "Sadhvi Pragya",
+   "Pragya Thakur",
+   "Pragya Singh Thakur",
+   "Sadhvi Pragya Singh Thakur",
+   "Pragya"
+  ],
+  [
+   "Gaumutra",
+   "Gomutra",
+   "Gau mutra",
+   "Cow urine",
+   "Cow piss"
+  ]
+ ],
+ "biz:1": [
+  [
+   "Neander"
+  ],
+  [
+   "Opel"
+  ]
+ ],
+ "spo:3": [
+  [
+   "Dilip Sardesai",
+   "Sardesai"
+  ],
+  [
+   "He captained Sunil Gavaskar",
+   "Sunil Gavaskar",
+   "Gavaskar",
+   "Captained Gavaskar"
+  ]
+ ],
+ "spo:9": [
+  [
+   "Robert Kubica",
+   "Kubica"
+  ],
+  [
+   "Sebastian Vettel",
+   "Vettel"
+  ]
+ ],
+ "ent:9": [
+  [
+   "Pete Hegseth",
+   "Hegseth"
+  ],
+  [
+   "Halle Berry",
+   "Berry"
+  ],
+  [
+   "Monster's Ball",
+   "Monsters Ball"
+  ]
+ ],
+ "art:14": [
+  [
+   "Dodo"
+  ],
+  [
+   "Siberian Crane"
+  ]
+ ],
+ "sci:18": [
+  [
+   "Daniel Gilbert",
+   "Dan Gilbert",
+   "Gilbert"
+  ],
+  [
+   "Stumbling on Happiness"
+  ]
+ ],
+ "sci:19": [
+  [
+   "Golden Rule"
+  ],
+  [
+   "Categorical Imperative"
+  ]
+ ],
+ "ent:0": [
+  [
+   "Anil Mehta",
+   "Mehta"
+  ],
+  [
+   "Aaja Nachle",
+   "Aaja Nachle 2007"
+  ]
+ ],
+ "art:16": [
+  [
+   "Rogan Josh",
+   "Rogan Gosht",
+   "Mutton Rogan Josh"
+  ],
+  [
+   "Onion",
+   "Onions",
+   "Garlic",
+   "Onions and garlic",
+   "Kashmiri Pandit",
+   "Pandits",
+   "Pandit",
+   "Muslim"
+  ]
+ ],
+ "art:27": [
+  [
+   "Jaangri",
+   "Jangiri",
+   "Jhangri",
+   "Imarti",
+   "Amriti"
+  ],
+  [
+   "Jalebi",
+   "Jilebi",
+   "Jilapi"
+  ]
+ ],
+ "art:33": [
+  [
+   "Liar"
+  ],
+  [
+   "Lunatic"
+  ]
+ ],
+ "sci:20": [
+  [
+   "John Archibald Wheeler",
+   "Wheeler"
+  ],
+  [
+   "Black hole",
+   "Wormhole",
+   "Worm hole"
+  ]
+ ],
+ "sci:24": [
+  [
+   "Pitchblende",
+   "Uraninite"
+  ],
+  [
+   "Actinium"
+  ]
+ ],
+ "sci:25": [
+  [
+   "Silicon"
+  ],
+  [
+   "Metal",
+   "He thought it was a metal",
+   "Believed it was a metal"
+  ]
+ ],
+ "sci:29": [
+  [
+   "Giant Tortoise",
+   "Giant Tortoises",
+   "Tortoise"
+  ],
+  [
+   "Galapagos",
+   "Galapagos Islands",
+   "Ecuador"
+  ]
+ ],
+ "biz:10": [
+  [
+   "Florence Griffith Joyner",
+   "Griffith Joyner",
+   "Griffith-Joyner",
+   "FloJo",
+   "Flo Jo"
+  ],
+  [
+   "World record",
+   "Record",
+   "US trials",
+   "Olympic trials",
+   "Trials"
+  ]
+ ],
+ "biz:12": [
+  [
+   "Sumant Moolgaokar",
+   "Moolgaokar"
+  ],
+  [
+   "Tata Sumo",
+   "Sumo"
+  ]
+ ],
+ "biz:22": [
+  [
+   "Weissman Score",
+   "Weissman"
+  ],
+  [
+   "Pied Piper"
+  ]
+ ],
+ "biz:23": [
+  [
+   "Onitsuka Tiger",
+   "Onitsuka",
+   "Asics"
+  ],
+  [
+   "Blue Ribbon Sports",
+   "Blue Ribbon",
+   "BRS",
+   "Nike"
+  ]
+ ],
+ "biz:24": [
+  [
+   "Baby Ruth",
+   "BabyRuth"
+  ],
+  [
+   "Grover Cleveland",
+   "Cleveland",
+   "Ruth Cleveland"
+  ]
+ ],
+ "biz:26": [
+  [
+   "Quasimodo"
+  ],
+  [
+   "Bell ringing",
+   "Bell-ringing",
+   "Bells",
+   "Ringing bells",
+   "Church bells",
+   "Noise"
+  ]
+ ],
+ "biz:29": [
+  [
+   "Dr. Hook and the Medicine Show",
+   "Dr Hook",
+   "Doctor Hook"
+  ],
+  [
+   "2441139",
+   "Bela Bose",
+   "2441139 Bela Bose"
+  ]
+ ],
+ "biz:33": [
+  [
+   "CARE Ratings",
+   "CARE"
+  ],
+  [
+   "Competitor",
+   "Competitors",
+   "Rival",
+   "Rivals",
+   "Conflict of interest",
+   "Rating agency",
+   "Rating company"
+  ]
+ ],
+ "biz:36": [
+  [
+   "Cameron Winklevoss",
+   "Cameron",
+   "Winklevoss"
+  ],
+  [
+   "Tyler Winklevoss",
+   "Tyler",
+   "Winklevoss"
+  ]
+ ],
+ "lit:10": [
+  [
+   "Nathuram Godse",
+   "Godse"
+  ],
+  [
+   "Narayan Apte",
+   "Apte"
+  ],
+  [
+   "VS Naipaul",
+   "V.S. Naipaul",
+   "Naipaul"
+  ]
+ ],
+ "lit:14": [
+  [
+   "Salman Rushdie",
+   "Rushdie"
+  ],
+  [
+   "Bhupen Khakhar",
+   "Khakhar"
+  ]
+ ],
+ "lit:17": [
+  [
+   "Only Poet Laureate to be dismissed",
+   "Dismissed",
+   "Sacked",
+   "Removed",
+   "Fired"
+  ],
+  [
+   "Shakespeare's ghost",
+   "Ghost of Shakespeare",
+   "Shakespeare"
+  ]
+ ],
+ "lit:20": [
+  [
+   "Define and Rule"
+  ],
+  [
+   "Mahmood Mamdani",
+   "Mamdani"
+  ]
+ ],
+ "lit:21": [
+  [
+   "Such a Long Journey"
+  ],
+  [
+   "Rohinton Mistry",
+   "Mistry"
+  ]
+ ],
+ "lit:23": [
+  [
+   "Babe Ruth",
+   "Ruth"
+  ],
+  [
+   "The Old Man and the Sea",
+   "Old Man and the Sea"
+  ]
+ ],
+ "lit:24": [
+  [
+   "Georges Perec",
+   "Perec"
+  ],
+  [
+   "Only e",
+   "E only",
+   "Only vowel e",
+   "Lipogram",
+   "Without e",
+   "No e",
+   "La Disparition",
+   "A Void"
+  ]
+ ],
+ "lit:25": [
+  [
+   "Toad",
+   "Mr Toad",
+   "Toad of Toad Hall"
+  ],
+  [
+   "Driving a car",
+   "Car",
+   "Motor car",
+   "Motorcar",
+   "Driving"
+  ]
+ ],
+ "lit:26": [
+  [
+   "John Milton",
+   "Milton"
+  ],
+  [
+   "Paradise Lost"
+  ]
+ ],
+ "lit:28": [
+  [
+   "Jhumpa Lahiri",
+   "Lahiri"
+  ],
+  [
+   "The Namesake",
+   "Namesake"
+  ]
+ ],
+ "lit:32": [
+  [
+   "J.G. Farrell",
+   "JG Farrell",
+   "Farrell"
+  ],
+  [
+   "Troubles",
+   "The Siege of Krishnapur",
+   "Siege of Krishnapur"
+  ]
+ ],
+ "lit:34": [
+  [
+   "The Three Wise Men",
+   "Three Wise Men",
+   "Wise Men",
+   "Magi",
+   "Three Kings"
+  ],
+  [
+   "Syrian Civil War",
+   "Syria",
+   "Civil war",
+   "War in Syria"
+  ]
+ ],
+ "spo:13": [
+  [
+   "Japanese flag",
+   "Japan flag",
+   "Flag of Japan",
+   "Japan"
+  ],
+  [
+   "Cuts",
+   "Blood",
+   "Bleeding",
+   "Cuts noticed",
+   "Blood visible"
+  ]
+ ],
+ "spo:14": [
+  [
+   "Salim Durrani",
+   "Durrani"
+  ],
+  [
+   "Rajasthan"
+  ]
+ ],
+ "spo:20": [
+  [
+   "1984 LA Olympics",
+   "1984 Olympics",
+   "Los Angeles Olympics",
+   "LA Olympics",
+   "1984 Los Angeles"
+  ],
+  [
+   "Weightlifting",
+   "Weight lifting"
+  ]
+ ],
+ "spo:21": [
+  [
+   "Kirron Kher",
+   "Kiron Kher",
+   "Kher"
+  ],
+  [
+   "Billie Jean King",
+   "King"
+  ]
+ ],
+ "spo:26": [
+  [
+   "Lasse Viren",
+   "Viren"
+  ],
+  [
+   "Pekka Vasala",
+   "Vasala"
+  ]
+ ],
+ "spo:27": [
+  [
+   "Tony Montana"
+  ],
+  [
+   "Joe Montana"
+  ]
+ ],
+ "spo:30": [
+  [
+   "Wrestling"
+  ],
+  [
+   "Boxing"
+  ]
+ ],
+ "spo:36": [
+  [
+   "Sydney"
+  ],
+  [
+   "Melbourne"
+  ]
+ ],
+ "spo:37": [
+  [
+   "Sir Peter Scott",
+   "Peter Scott",
+   "Scott"
+  ],
+  [
+   "Ben Ainslie",
+   "Sir Ben Ainslie",
+   "Ainslie"
+  ]
+ ],
+ "ent:10": [
+  [
+   "The Accidental Husband",
+   "Accidental Husband"
+  ],
+  [
+   "Alaipayuthey",
+   "Alaipayuthe",
+   "Alaipayuthay"
+  ]
+ ],
+ "ent:12": [
+  [
+   "Martin Scorsese",
+   "Scorsese",
+   "Scorcese"
+  ],
+  [
+   "Oliver Stone",
+   "Stone"
+  ],
+  [
+   "Ellen Burstyn",
+   "Burstyn"
+  ],
+  [
+   "Alice Doesn't Live Here Anymore"
+  ]
+ ],
+ "ent:19": [
+  [
+   "Snow"
+  ],
+  [
+   "Dolly",
+   "Hello Dolly"
+  ]
+ ],
+ "ent:23": [
+  [
+   "The Beatles",
+   "Beatles"
+  ],
+  [
+   "The White Album",
+   "White Album"
+  ]
+ ],
+ "ent:28": [
+  [
+   "Friedrich Nietzsche",
+   "Nietzsche"
+  ],
+  [
+   "What doesn't kill you makes you stronger",
+   "What does not kill you makes you stronger",
+   "Whatever doesn't kill you makes you stronger"
+  ]
+ ],
+ "ent:29": [
+  [
+   "Dave Grohl",
+   "Grohl"
+  ],
+  [
+   "Foo Fighters"
+  ]
+ ]
 }

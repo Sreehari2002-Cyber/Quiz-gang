@@ -529,3 +529,47 @@ textarea.hin { resize: vertical; }
 .answer .pans + .pans { margin-top: 12px; }
 .hfilter { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; }
 .hfilter select { font: inherit; font-size: 16px; padding: 8px 12px; border: 1px solid var(--line, #ddd); border-radius: 10px; background: var(--paper, #fff); color: inherit; max-width: 100%; }
+
+/* ---------- colour for every tab, kept quiet ---------- */
+/* leaderboard tabs: each has its own colour; the open one tints the table card */
+.t-lb-daily { --tc: #2f6fd6; --tb: #eaf1fd; }
+.t-lb-weekly { --tc: #1c8584; --tb: #e5f5f4; }
+.t-lb-topics { --tc: #23865a; --tb: #e8f6ee; }
+.t-lb-hosted { --tc: #7a4cc2; --tb: #f2ecfb; }
+.t-lb-special { --tc: #c4612c; --tb: #fdf0e7; }
+[data-theme="dark"] .t-lb-daily { --tc: #8db4f5; --tb: rgba(80, 130, 230, .14); }
+[data-theme="dark"] .t-lb-weekly { --tc: #6fd6d4; --tb: rgba(40, 180, 175, .13); }
+[data-theme="dark"] .t-lb-topics { --tc: #6fd3a2; --tb: rgba(60, 180, 120, .14); }
+[data-theme="dark"] .t-lb-hosted { --tc: #bfa0f0; --tb: rgba(150, 100, 230, .15); }
+[data-theme="dark"] .t-lb-special { --tc: #f0a479; --tb: rgba(230, 130, 70, .14); }
+.lbtabs .tab { color: var(--tc); }
+.lbtabs .tab[aria-selected="true"] { background: var(--tc); color: #fff; box-shadow: none; }
+[data-theme="dark"] .lbtabs .tab[aria-selected="true"] { color: #111; background: var(--tc); }
+.lbbody { border-top: 3px solid var(--tc); background: linear-gradient(var(--tb), transparent 240px); border-radius: 14px 14px 0 0; padding-left: 18px; padding-right: 18px; }
+@media (min-width: 980px) { .lbbody { background: linear-gradient(var(--tb), var(--card) 260px); border-radius: 16px; padding-left: 36px; padding-right: 36px; } }
+.lbbody h2, .lbbody .kicker { color: var(--tc); }
+.lbbody .ledger tr.me td, .pane .ledger tr.me td { background: var(--tb); }
+.lbbody .ledger td.avg, .pane .ledger td.avg { color: var(--tc); font-weight: 700; }
+.hfilter select { border-color: var(--tc); }
+/* topic chips */
+.t-topic-all { --tc: #3d3d42; } .t-topic-ent { --tc: #c2416b; } .t-topic-hg { --tc: #2f6fd6; } .t-topic-art { --tc: #7a4cc2; }
+.t-topic-sci { --tc: #1c8584; } .t-topic-biz { --tc: #a77a07; } .t-topic-lit { --tc: #c4612c; } .t-topic-spo { --tc: #23865a; }
+[data-theme="dark"] .t-topic-all { --tc: #d6d3cc; } [data-theme="dark"] .t-topic-ent { --tc: #f294b3; } [data-theme="dark"] .t-topic-hg { --tc: #8db4f5; }
+[data-theme="dark"] .t-topic-art { --tc: #bfa0f0; } [data-theme="dark"] .t-topic-sci { --tc: #6fd6d4; } [data-theme="dark"] .t-topic-biz { --tc: #f0cd6b; }
+[data-theme="dark"] .t-topic-lit { --tc: #f0a479; } [data-theme="dark"] .t-topic-spo { --tc: #6fd3a2; }
+.chips .chip { color: var(--tc); border-color: color-mix(in srgb, var(--tc) 35%, transparent); }
+.chips .chip[aria-pressed="true"] { background: var(--tc); border-color: var(--tc); color: #fff; }
+[data-theme="dark"] .chips .chip[aria-pressed="true"] { color: #111; }
+/* games: a small coloured dot per game */
+.gb-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--gc, #888); }
+.game-btn:nth-child(6n+1) { --gc: #2f6fd6; } .game-btn:nth-child(6n+2) { --gc: #23865a; } .game-btn:nth-child(6n+3) { --gc: #c4612c; }
+.game-btn:nth-child(6n+4) { --gc: #7a4cc2; } .game-btn:nth-child(6n+5) { --gc: #c2416b; } .game-btn:nth-child(6n+6) { --gc: #1c8584; }
+.game-btn:hover { background: color-mix(in srgb, var(--gc) 7%, transparent); }
+/* other screens get one accent each */
+body[data-page="game"] { --tc: #23865a; } body[data-page="hres"], body[data-page="mod"] { --tc: #7a4cc2; }
+body[data-page="review"] { --tc: #2f6fd6; } body[data-page="stats"] { --tc: #1c8584; } body[data-page="lb"] { --tc: #2f6fd6; }
+[data-theme="dark"] body[data-page="game"] { --tc: #6fd3a2; } [data-theme="dark"] body[data-page="hres"], [data-theme="dark"] body[data-page="mod"] { --tc: #bfa0f0; }
+[data-theme="dark"] body[data-page="review"] { --tc: #8db4f5; } [data-theme="dark"] body[data-page="stats"] { --tc: #6fd6d4; }
+body[data-page="game"] .kicker, body[data-page="hres"] .hero .kicker, body[data-page="mod"] .hero .kicker,
+body[data-page="review"] .hero .kicker, body[data-page="stats"] .hero .kicker { color: var(--tc); }
+body[data-page="hres"] .hero, body[data-page="mod"] .hero, body[data-page="review"] .hero, body[data-page="stats"] .hero { border-top: 3px solid var(--tc); padding-top: 18px; }

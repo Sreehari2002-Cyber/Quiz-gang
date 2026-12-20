@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261216e";
-import { check, norm, lev } from "./grade.js?v=20261216e";
+import { openStore } from "./store.js?v=20261220a";
+import { check, norm, lev } from "./grade.js?v=20261220a";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -280,12 +280,12 @@ function withAppeals(at, appeals) {
 // One table for every quiz (daily sets and Paisa Vasooli): total points, plus "D" (distinctive answer) for each question
 // that only one player got right (needs at least two players on that quiz).
 function stats(attempts, players = PLAYERS) {
-  const by = Object.fromEntries(players.map(p => [p, { p, n: 0, sum: 0, u: 0 }]));
+  const by = Object.fromEntries(players.map(p => [p, { p, n: 0, sum: 0, u: 0, r: 0 }]));
   const groups = new Map();
   for (const a of attempts) {
     if (!by[a.player] || a.cur < 0) continue;
     const s = by[a.player];
-    s.n++; s.sum += total(a);
+    s.n++; s.sum += total(a); s.r += a.ok.filter(Boolean).length;
     const key = a.mode === "hosted" ? "h-" + a.hid : special(a) ? "pv-" + a.week : "d-" + a.day;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(a);
@@ -301,9 +301,9 @@ function stats(attempts, players = PLAYERS) {
 }
 
 // a leaderboard table: rank, name (tap for stats), quizzes played, distinctive answers, total points
-const ledgerTable = (rs, p, dec = () => "") => `<table class="ledger">
-        <thead><tr><th></th><th>Player</th><th class="num">Played</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
-        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${guestHid || isGuest(r.p) ? `<span class="name">${esc(dn(r.p))}</span>` : `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`}${dec(r.p)}</td><td class="num">${r.n || "–"}</td><td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? r.sum : "–"}</td></tr>`).join("")}</tbody>
+const ledgerTable = (rs, p, dec = () => "", o = {}) => `<table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Played</th>${o.right ? `<th class="num" title="Questions answered right">Right</th>` : ""}<th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${guestHid || isGuest(r.p) ? `<span class="name">${esc(dn(r.p))}</span>` : `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`}${dec(r.p)}</td><td class="num">${r.n || "–"}</td>${o.right ? `<td class="num">${r.n ? r.r : "–"}</td>` : ""}<td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? Math.round(r.sum * 10) / 10 : "–"}</td></tr>`).join("")}</tbody>
       </table>`;
 // winners of every finished week (Sunday to Saturday, daily sets only); equal top points share the win
 function weekWinners(attempts, d) {
@@ -329,7 +329,7 @@ async function home() {
   loading();
   let attempts, all, weeks, appeals, hosted;
   try {
-    [{ all, weeks, appeals, hosted }] = await Promise.all([loadAll(), syncSrs(p)]);
+    ({ all, weeks, appeals, hosted } = await loadAll());
     attempts = all.filter(daily);
   }
   catch (e) {
@@ -396,7 +396,6 @@ async function home() {
   const past = [];
   for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
   const appealsHtml = judgeList(appeals, p);
-  const deck = missed(all, p), dueN = deck.filter(c => isDue(c)).length;
   const openAppeals = appeals.filter(x => x.player === p && x.status === "open").length;
   const hostedOpen = hosted.filter(h => hostedState(h) === "open" && h.host !== p && !all.some(a => a.mode === "hosted" && a.hid === h.id && a.player === p && a.done)).length;
   const spLive = live && spState(live) === "open" && p !== SETTER && !(spOf(live).find(a => a.player === p) || {}).done;
@@ -405,7 +404,6 @@ async function home() {
     ["pv", SPECIAL, spLive ? "1" : ""],
     ["games", "Games", ""],
     ["host", "Host a quiz", hostedOpen ? String(hostedOpen) : ""],
-    ["cards", "Flashcards", dueN ? String(dueN) : ""],
     ["appeals", "Appeals", openAppeals ? String(openAppeals) : ""],
     ["log", "Today's log", ""],
     ["past", "Past voyages", ""],
@@ -432,7 +430,6 @@ async function home() {
     <div class="pane t-pv" data-p="pv">${spHero || `<section class="hero"><div class="kicker">Sunday special</div><h1 class="special-t">${SPECIAL}</h1><p class="lede">The next one opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM.</p></section>`}${spTable}</div>
     <div class="pane t-games" data-p="games">${gamesBox()}</div>
     <div class="pane t-host" data-p="host">${hostedBox(all, hosted, p)}</div>
-    <div class="pane t-cards" data-p="cards">${cardsBox(all, p)}</div>
     <div class="pane t-appeals" data-p="appeals">${appealsHtml || `<section><h2>Your appeals</h2><p class="muted">No appeals yet. After a quiz, tap "Appeal" on any answer you think was marked wrong, and the Moderator will decide.</p></section>`}</div>
     <div class="pane t-log" data-p="log">
     <section>
@@ -535,7 +532,7 @@ async function leaderboard(tab = "daily") {
     const count = PLAYERS.map(q => ({ q, n: wins.filter(x => x.names.includes(q)).length })).sort((x, y) => y.n - x.n);
     body = `<section>
       <h2>This week · ${dayDate(weekFirst(wk))} to ${dayDate(weekLast(wk))}</h2>
-      ${ledgerTable(weekRows, p, deco)}
+      ${ledgerTable(weekRows, p, deco, { right: true })}
       <p class="fine">Daily sets from Sunday to Saturday. A new week starts every Sunday at 9:00 AM.</p>
     </section>
     <section>
@@ -553,7 +550,7 @@ async function leaderboard(tab = "daily") {
     const pool = attempts.filter(a => (a.done || a.day < d) && (t === "all" || topicOf(a.day) === t));
     const chips = [["all", "Overall"], ...TOPIC_ORDER.map(k => [k, TOPICS[k]])];
     body = `<section>
-      <div class="chips">${chips.map(([k, label]) => `<button class="chip" aria-pressed="${k === t}" data-tab="topics:${k}">${esc(label)}</button>`).join("")}</div>
+      <div class="chips">${chips.map(([k, label]) => `<button class="chip t-topic-${k}" aria-pressed="${k === t}" data-tab="topics:${k}">${esc(label)}</button>`).join("")}</div>
       <h2>${t === "all" ? "All topics together" : esc(TOPICS[t])}${t === "all" ? "" : ` · ${["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][WEEK_TOPICS.indexOf(t)]}`}</h2>
       ${ledgerTable(stats(pool), p, deco)}
       <p class="fine">${t === "all" ? "Every daily set of every topic, ranked by total points." : `Only the ${esc(TOPICS[t])} days, ranked by total points.`} <b>D</b> is for distinctive answers. Tap a name for their stats.</p>
@@ -594,11 +591,38 @@ async function leaderboard(tab = "daily") {
     </section>`;
     }
   } else if (tab === "special") {
-    const spRows = stats(spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed"))), SP_PLAYERS);
+    // every Sunday special counts towards its month (the month of its Sunday); the month's top scorer wins it
+    const counted = spAtt.filter(a => a.player !== SETTER && (a.done || weeks.some(w => w.week === a.week && spState(w) === "closed")));
+    const monthOf = wk => String(wk).slice(0, 7);
+    const monthName = m => new Date(`${m}-15T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+    const nowMonth = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
+    const months = [...new Set(weeks.map(w => monthOf(w.week)))].sort();
+    const curM = months.includes(nowMonth) ? nowMonth : months[months.length - 1] || nowMonth;
+    const monthDone = m => m < nowMonth && weeks.filter(w => monthOf(w.week) === m).every(w => spState(w) === "closed");
+    const mWins = months.filter(monthDone).map(m => {
+      const rs = stats(counted.filter(a => monthOf(a.week) === m), SP_PLAYERS);
+      return rs.length && rs[0].n && rs[0].sum ? { m, pts: rs[0].sum, names: rs.filter(r => r.n && r.sum === rs[0].sum).map(r => r.p) } : null;
+    }).filter(Boolean);
+    const mCount = SP_PLAYERS.map(q => ({ q, n: mWins.filter(x => x.names.includes(q)).length })).sort((x, y) => y.n - x.n);
+    const nWeeks = weeks.filter(w => monthOf(w.week) === curM).length;
     body = `<section>
-      <h2>${SPECIAL}</h2>
-      ${ledgerTable(spRows, p)}
-      <p class="fine">All Sunday specials together, ranked by total points, with their own <b>D</b> (distinctive answers). ${esc(SETTER)} sets the questions, so isn't on this table.</p>
+      <h2>${curM === nowMonth ? "This month" : "Latest month"} · ${esc(monthName(curM))}</h2>
+      ${ledgerTable(stats(counted.filter(a => monthOf(a.week) === curM), SP_PLAYERS).filter(r => r.n), p, () => "", { right: true })}
+      <p class="fine">${nWeeks} Sunday special${nWeeks === 1 ? "" : "s"} in this month so far. The player with the most points across the month's specials wins the month. Equal points share it.</p>
+    </section>
+    <section>
+      <h2>Months won</h2>
+      <table class="ledger">
+        <thead><tr><th></th><th>Player</th><th class="num">Months won</th></tr></thead>
+        <tbody>${mCount.map(r => `<tr class="${r.q === p ? "me" : ""}"><td class="rank">${r.n ? mCount.filter(x => x.n > r.n).length + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.q)}">${esc(r.q)}</button></td><td class="num avg">${r.n || "–"}</td></tr>`).join("")}</tbody>
+      </table>
+      ${mWins.length ? `<ul class="winners">${mWins.slice().reverse().map(x => `<li>${esc(monthName(x.m))}: <b>${x.names.map(esc).join(" and ")}</b> with ${x.pts} points</li>`).join("")}</ul>`
+        : `<p class="fine">${esc(monthName(curM))} is the first month. Its winner is counted here once the month's last special closes.</p>`}
+    </section>
+    <section>
+      <h2>All ${SPECIAL}</h2>
+      ${ledgerTable(stats(counted, SP_PLAYERS), p, () => "", { right: true })}
+      <p class="fine">Every Sunday special together, with its own <b>D</b> (distinctive answers). ${esc(SETTER)} sets the questions, so isn't on these tables.</p>
     </section>`;
   } else {
     // today's set only: finished players ranked by points, anyone still playing listed below
@@ -626,8 +650,8 @@ async function leaderboard(tab = "daily") {
       <h1>Who's leading the fleet</h1>
       <div class="actions"><button class="btn ghost" data-stats="${esc(p)}">Your stats</button></div>
     </section>
-    <div class="lbgrid">
-      <div class="tabs lbtabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab" role="tab" aria-selected="${tab.split(":")[0] === k}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
+    <div class="lbgrid t-lb-${tab.split(":")[0]}">
+      <div class="tabs lbtabs" role="tablist">${tabs.map(([k, label]) => `<button class="tab t-lb-${k}" role="tab" aria-selected="${tab.split(":")[0] === k}" data-tab="${k}">${esc(label)}</button>`).join("")}</div>
       <div class="lbbody${tab === "weekly" ? " two" : ""}">${body}</div>
     </div>
     <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`;
@@ -1289,7 +1313,7 @@ async function modHome() {
       <p class="lede">You don't play. Decide appeals, and open any quiz to see everyone's answers and mark one right or wrong.</p>
     </section>
     ${judgeList(appeals, MOD) || `<section><h2>Appeals to judge</h2><p class="muted">No appeals waiting.</p></section>`}
-    <section id="modplay"><h2>Games and flashcards</h2><p class="muted">Loading…</p></section>
+    <section id="modplay"><h2>Games</h2><p class="muted">Loading…</p></section>
     <section>
       <h2>Everyone's answers</h2>
       <ul class="voyages">${quizzes.map((q, i) => {
@@ -1312,11 +1336,11 @@ async function modHome() {
 async function modPlay(all) {
   const box = document.getElementById("modplay"); if (!box) return;
   const rows = await Promise.all(PLAYERS.map(async p => {
-    const [g, st] = await Promise.all([store.getPlay(p).catch(e => ({ err: e })), store.getCards(p).catch(e => ({ err: e }))]);
-    return { p, g, st };
+    const g = await store.getPlay(p).catch(e => ({ err: e }));
+    return { p, g };
   }));
   if (rows.every(r => r.g && r.g.err)) {
-    box.innerHTML = `<h2>Games and flashcards</h2><p class="muted">Can't read these yet. Sreehari needs to publish the latest Firestore rules.</p>`;
+    box.innerHTML = `<h2>Games</h2><p class="muted">Can't read these yet. Sreehari needs to publish the latest Firestore rules.</p>`;
     return;
   }
   const ago = t => !t ? "–" : fmtAt(t);
@@ -1328,22 +1352,9 @@ async function modPlay(all) {
       <td>${list.length ? list.sort((x, y) => y.n - x.n).map(x => `${esc(GAMES[x.k].title)} <b>${x.r}/${x.n}</b>${x.best ? ` (best run ${x.best})` : ""}`).join(" · ") : `<span class="muted">No games yet</span>`}</td>
       <td>${ago(list.reduce((t, x) => Math.max(t, x.t || 0), 0))}</td></tr>`;
   }).join("");
-  const cardRows = rows.map(({ p, st }) => {
-    if (!st || st.err) return `<tr><td>${esc(p)}</td><td colspan="5" class="muted">Not synced yet</td></tr>`;
-    const deck = missed(all, p, st, new Set()), due = deck.filter(c => isDue(c)).length;
-    const cards = Object.entries(st).filter(([id]) => id !== "_cleared");
-    const reviewed = cards.filter(([, c]) => c.t).length, removed = cards.filter(([, c]) => c.removed).length;
-    const last = cards.reduce((t, [, c]) => Math.max(t, c.t || 0), 0);
-    const days = new Set((st._cleared || {}).days || []);
-    let k = studyDayNo(); if (!days.has(k)) k--; let run = 0; while (days.has(k)) { run++; k--; }
-    return `<tr><td>${esc(p)}</td><td class="num">${deck.length}</td><td class="num">${due}</td><td class="num">${reviewed}</td><td class="num">${run}</td><td>${ago(last)}</td></tr>`;
-  }).join("");
   box.innerHTML = `<h2>Games</h2>
     <div class="tablewrap"><table class="ledger modt"><thead><tr><th>Player</th><th class="num">Rounds</th><th class="num">Right</th><th>By game</th><th>Last played</th></tr></thead><tbody>${gameRows}</tbody></table></div>
-    <p class="fine">Counted from 15 Dec. Earlier practice rounds weren't saved anywhere.</p>
-    <h2>Flashcards</h2>
-    <div class="tablewrap"><table class="ledger modt"><thead><tr><th>Player</th><th class="num">In deck</th><th class="num">Due now</th><th class="num">Reviewed</th><th class="num">Cleared streak</th><th>Last review</th></tr></thead><tbody>${cardRows}</tbody></table></div>
-    <p class="fine">Reviewed counts cards rated at least once. Cleared streak is days in a row with every due card done.</p>`;
+    <p class="fine">Counted from 15 Dec. Earlier practice rounds weren't saved anywhere.</p>`;
 }
 async function modQuiz(quiz) {
   header();
@@ -1599,7 +1610,7 @@ function gamesBox() {
   return `<section>
       <h2>Games</h2>
       <p class="lede small">Practice as much as you like. No timer, no leaderboard.</p>
-      <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game-btn" data-game="${k}">
+      <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game-btn" data-game="${k}"><span class="gb-dot" aria-hidden="true"></span>
         <span class="gb-text"><b>${esc(g.title)}</b><span>${esc(g.blurb)}</span></span>
         <span class="gb-best">${gameBest(k) ? `Best <b>${gameBest(k)}</b>` : ""}</span><span class="gb-go">→</span></button>`).join("")}</div>
     </section>`;
