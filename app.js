@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261220a";
-import { check, norm, lev } from "./grade.js?v=20261220a";
+import { openStore } from "./store.js?v=20261220b";
+import { check, norm, lev } from "./grade.js?v=20261220b";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
