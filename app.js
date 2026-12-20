@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261220b";
-import { check, norm, lev } from "./grade.js?v=20261220b";
+import { openStore } from "./store.js?v=20261220c";
+import { check, norm, lev } from "./grade.js?v=20261220c";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1349,7 +1349,7 @@ async function modPlay(all) {
     const list = g && !g.err ? games.filter(k => g[k]).map(k => ({ k, ...g[k] })) : [];
     const n = list.reduce((s, x) => s + x.n, 0), r = list.reduce((s, x) => s + x.r, 0);
     return `<tr><td>${esc(p)}</td><td class="num">${n || "–"}</td><td class="num">${n ? Math.round(100 * r / n) + "%" : "–"}</td>
-      <td>${list.length ? list.sort((x, y) => y.n - x.n).map(x => `${esc(GAMES[x.k].title)} <b>${x.r}/${x.n}</b>${x.best ? ` (best run ${x.best})` : ""}`).join(" · ") : `<span class="muted">No games yet</span>`}</td>
+      <td>${list.length ? list.sort((x, y) => y.n - x.n).map(x => `${esc(gameTitle(x.k))} <b>${x.r}/${x.n}</b>${x.best ? ` (best run ${x.best})` : ""}`).join(" · ") : `<span class="muted">No games yet</span>`}</td>
       <td>${ago(list.reduce((t, x) => Math.max(t, x.t || 0), 0))}</td></tr>`;
   }).join("");
   box.innerHTML = `<h2>Games</h2>
@@ -1593,7 +1593,12 @@ async function flashcards(all, p) {
 // ---------- practice games: unlimited, no timer, not on any leaderboard ----------
 // Map shapes come from Natural Earth and US Census outlines; films are IMDb's top 500 by rating (tools/games/build_games.py).
 const GAMES = {
-  states: { file: "states", title: "US states", ask: "Which state is filled in?", blurb: "Name the state filled in on the US map." },
+  states: { file: "states", map: "US", title: "US states", ask: "Which state is filled in?", blurb: "Name the state filled in on the US map, or find it." },
+  china: { file: "china", map: "China", title: "China provinces", ask: "Which province or region is filled in?", blurb: "Provinces, regions, municipalities, Hong Kong and Macao." },
+  japan: { file: "japan", map: "Japan", title: "Japan prefectures", ask: "Which prefecture is filled in?", blurb: "All 47 prefectures, Okinawa in the box." },
+  italy: { file: "italy", map: "Italy", title: "Italy regions", ask: "Which region is filled in?", blurb: "The 20 regions of Italy." },
+  france: { file: "france", map: "France", title: "France regions", ask: "Which region is filled in?", blurb: "The 13 regions of mainland France and Corsica." },
+  uk: { file: "uk", map: "UK", title: "UK nations and regions", ask: "Which part of the UK is filled in?", blurb: "Scotland, Wales, Northern Ireland and the 9 regions of England." },
   straits: { file: "straits", title: "Straits", ask: "Which strait is marked?", blurb: "Name the strait shown in blue or ringed in red." },
   seas: { file: "seas", title: "Seas", ask: "Which sea is this?", blurb: "Name the sea shown in blue." },
   books: { file: "books", title: "Literature", ask: "Which work is this?", blurb: "Great books and plays. Name the work from its year and story." },
@@ -1605,6 +1610,9 @@ const GAMES = {
   films: { file: "films", title: "Movie freak", ask: "Which film is this?", blurb: "IMDb's top 500 films. Name the film from its year and story." },
 };
 const gameCache = {};
+// map games can be played two ways: name the filled-in place, or find a named place on the map
+const gameMode = (g, v) => { const k = `magellan:game:${g}:mode`; if (v) localStorage.setItem(k, v); return GAMES[g] && GAMES[g].map && localStorage.getItem(k) === "find" ? "find" : "name"; };
+const gameTitle = k => { const [g, m] = k.split(":"); return GAMES[g] ? GAMES[g].title + (m === "find" ? " (find it)" : "") : k; };
 const gameBest = (g, v) => { const k = `magellan:game:${g}:best`; if (v != null) localStorage.setItem(k, v); return +(localStorage.getItem(k) || 0); };
 function gamesBox() {
   return `<section>
@@ -1651,46 +1659,70 @@ function gamePicture(g, it) {
   if (g === "flags") return `<img class="gflag" src="data/games/flags/${it.f}.webp" alt="A flag">`;
   if (g === "films" || g === "books") return `<div class="film"><div class="film-t${String(it.y).length > 6 ? " small" : ""}">${esc(String(it.y))}</div>
       ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}</div>`;
-  if (g === "states") {
-    const all = gameCache.states, v = gameCache.statesView;
-    return `<svg class="gmap usmap" viewBox="${v.view}" role="img" aria-label="US map with one state filled in"><path class="us-inset" d="${v.insets}"/>${all.map(x => `<path class="${x === it ? "us-hit" : "us-st"}" d="${x.d}"/>`).join("")}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="16"/>` : ""}</svg>`;
+  if (GAMES[g].map) {
+    // find mode: nothing filled in, every place is clickable and tiny ones get a ring you can click
+    const all = gameCache[g], v = gameCache[g + ":view"], find = gameMode(g) === "find";
+    return `<svg class="gmap usmap${find ? " findmap" : ""}" viewBox="${v.view}" role="img" aria-label="Map of ${esc(GAMES[g].map)}">${v.insets ? `<path class="us-inset" d="${v.insets}"/>` : ""}${all.map((x, i) => `<path data-i="${i}" class="${!find && x === it ? "us-hit" : "us-st"}" d="${x.d}"/>`).join("")}${find ? all.map((x, i) => x.ring ? `<circle data-i="${i}" class="gm-ring pick" cx="${x.ring[0]}" cy="${x.ring[1]}" r="13"/>` : "").join("") : it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="16"/>` : ""}</svg>`;
   }
   return `<svg class="gmap" viewBox="0 0 ${it.w} ${it.h}" role="img" aria-label="Map"><rect width="${it.w}" height="${it.h}" class="gm-sea"/><path class="gm-land" d="${it.land}"/>${it.sea ? `<path class="gm-hit" d="${it.sea}"/>` : ""}${it.ring ? `<circle class="gm-ring" cx="${it.ring[0]}" cy="${it.ring[1]}" r="${Math.max(10, it.w / 28)}"/>` : ""}</svg>`;
 }
-const GUNIT = { states: "State", flags: "Flag", straits: "Strait", seas: "Sea", films: "Film", elements: "Element", books: "Book", animals: "Animal", nhl: "Team", nfl: "Team" };
+// capital, largest city and a short note for a place on a map game
+function mapFacts(g, it) {
+  const c = it.cap, b = it.big;
+  const line = c && b ? (c === b ? `Capital and largest city <b>${esc(c)}</b>` : `Capital <b>${esc(c)}</b> · Largest city <b>${esc(b)}</b>`)
+    : c ? `Capital <b>${esc(c)}</b>` : b ? `Largest city <b>${esc(b)}</b>` : "";
+  const note = it.note || (g === "states" && !c ? "Seat of the US government, not a state" : "");
+  return `${note ? `<div class="facts-s">${esc(note)}</div>` : ""}${line ? `<div class="facts-s">${line}</div>` : ""}`;
+}
+const GUNIT = { states: "State", china: "Province", japan: "Prefecture", italy: "Region", france: "Region", uk: "Region", flags: "Flag", straits: "Strait", seas: "Sea", films: "Film", elements: "Element", books: "Book", animals: "Animal", nhl: "Team", nfl: "Team" };
 async function game(g) {
   header();
   const G = GAMES[g];
   loading();
   try {
-    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=10`).then(r => r.json()); gameCache[g] = j.items; if (g === "states") gameCache.statesView = j; }
+    if (!gameCache[g]) { const j = await fetch(`data/games/${G.file}.json?v=11`).then(r => r.json()); gameCache[g] = j.items; if (G.map) gameCache[g + ":view"] = j; }
   }
   catch (e) { $app.innerHTML = `<div class="notice">Couldn't load the game. Check your connection.</div>`; return; }
   const items = gameCache[g], deck = gameDeck(g, items.length);
   const names = new Set(items.flatMap(it => it.alts || [it.n]).map(norm));
   let right = 0, played = 0, streak = 0;
+  const find = gameMode(g) === "find", gk = find ? g + ":find" : g;
   const round = () => {
     const [ix, pos] = deck.next(), it = items[ix];
     $app.innerHTML = `
       <div class="qbar"><div class="kicker">${esc(G.title)}</div><div><button class="link" id="greset">Start over</button> <button class="link back">Done</button></div></div>
-      <p class="fine gscore">${GUNIT[g] || "Round"} ${pos} of ${items.length} · ${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(g)}</p>
+      ${G.map ? `<div class="gmode" role="group" aria-label="How to play"><button class="${find ? "" : "on"}" data-mode="name">Name it</button><button class="${find ? "on" : ""}" data-mode="find">Find it on the map</button></div>` : ""}
+      <p class="fine gscore">${GUNIT[g] || "Round"} ${pos} of ${items.length} · ${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(gk)}</p>
       <div class="gplay"><div class="gpic">${gamePicture(g, it)}</div><div class="gside">
-      <div class="q">${esc(G.ask)}</div>
+      <div class="q">${find ? `Where is <b>${esc(it.n)}</b>?` : esc(G.ask)}</div>
+      ${find ? `<p class="fine findhint">Click it on the map. Tiny places have a red ring you can click.</p>
+      <form id="gf" class="answer" autocomplete="off"><div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button></div></form>` : `
       <form id="gf" class="answer" autocomplete="off">
         <input type="text" id="gans" placeholder="${g === "films" ? "Film name" : g === "books" ? "Title" : g === "animals" ? "Animal name" : g === "nhl" || g === "nfl" ? "Team name" : "Your answer"}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button><button class="btn" type="submit">Enter</button></div>
-      </form>
+      </form>`}
       <div id="gres" hidden></div></div></div>`;
     document.body.dataset.page = "game";
     backBtns();
     // a fresh shuffle from 1, with this session's score cleared (best run is kept)
     document.getElementById("greset").onclick = () => { localStorage.removeItem(`magellan:game:${g}:deck`); game(g); };
-    const $in = document.getElementById("gans"); $in.focus();
-    const finish = given => {
+    document.querySelectorAll(".gmode button").forEach(b => b.onclick = () => { gameMode(g, b.dataset.mode); game(g); });
+    const $in = document.getElementById("gans"); if ($in) $in.focus();
+    let done = false;
+    const finish = (given, clicked) => {
+      if (done) return; done = true;
       let ok, extra = "";
-      ok = check(given, { alts: it.alts || [it.n], k: "entity" }, names);
-      played++; if (ok) { right++; streak++; if (streak > gameBest(g)) gameBest(g, streak); } else streak = 0;
-      notePlay(g, ok);
+      ok = find ? clicked != null && items[clicked] === it : check(given, { alts: it.alts || [it.n], k: "entity" }, names);
+      if (find) {
+        // show where it was (green) and, if wrong, where you clicked (red)
+        const svg = document.querySelector(".findmap"); svg.classList.add("over"); document.querySelector(".findhint").hidden = true;
+        svg.querySelector(`path[data-i="${ix}"]`).classList.add("mp-ok");
+        if (clicked != null && !ok) svg.querySelector(`path[data-i="${clicked}"]`).classList.add("mp-bad");
+        if (it.ring) svg.querySelector(`circle[data-i="${ix}"]`)?.classList.add("ring-ok");
+        given = clicked != null ? items[clicked].n : "";
+      }
+      played++; if (ok) { right++; streak++; if (streak > gameBest(gk)) gameBest(gk, streak); } else streak = 0;
+      notePlay(gk, ok);
       document.getElementById("gf").hidden = true;
       const r = document.getElementById("gres"); r.hidden = false;
       r.innerHTML = `<div class="verdict ${ok ? "hit" : "miss"}">${ok ? "Correct" : given ? "Wrong" : "Passed"}${extra}</div>
@@ -1700,15 +1732,16 @@ async function game(g) {
         <div class="facts-s">${esc(it.g)}</div>
         <div class="facts-s">${it.o ? `Won <b>${it.o} Oscar${it.o === 1 ? "" : "s"}</b>` : "No Oscar wins"}${it.on ? ` from ${it.on} nomination${it.on === 1 ? "" : "s"}` : ""} · IMDb ${it.r}</div>
         ${it.ow ? `<ul class="oscars">${it.ow.map(w => { const [k, ...v] = w.split(": "); return `<li><b>${esc(k)}</b>${v.length ? ` · ${esc(v.join(": "))}` : ""}</li>`; }).join("")}</ul>` : ""}` : ""}
-        ${g === "books" ? `<div class="facts-s">By <b>${esc(it.a)}</b></div>` : g === "elements" ? `<div class="facts-s">Symbol <b>${esc(it.s)}</b></div>` : g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : it.cap ? `<div class="facts-s">${it.cap === it.big ? `Capital and largest city <b>${esc(it.cap)}</b>` : `Capital <b>${esc(it.cap)}</b> · Largest city <b>${esc(it.big)}</b>`}</div>` : g === "states" ? `<div class="facts-s">Seat of the US government, not a state</div>` : it.between ? `<div class="facts-s">Between <b>${esc(it.between)}</b></div><div class="facts-s">Links ${esc(it.links)}</div>` : it.borders ? `<div class="facts-s">Bordered by <b>${esc(it.borders)}</b></div>` : ""}
+        ${g === "books" ? `<div class="facts-s">By <b>${esc(it.a)}</b></div>` : g === "elements" ? `<div class="facts-s">Symbol <b>${esc(it.s)}</b></div>` : g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : G.map ? mapFacts(g, it) : it.between ? `<div class="facts-s">Between <b>${esc(it.between)}</b></div><div class="facts-s">Links ${esc(it.links)}</div>` : it.borders ? `<div class="facts-s">Bordered by <b>${esc(it.borders)}</b></div>` : ""}
         ${g === "nhl" || g === "nfl" ? `${it.q !== it.img ? `<img class="glogo small" src="data/games/logos/${it.img}" alt="">` : ""}<p class="trivia">${esc(it.t)}</p>` : ""}
         ${g === "animals" ? `<p class="trivia">${esc(it.t)}</p><div class="credit">Photo: <a href="${esc(it.src)}" target="_blank" rel="noopener">${esc(it.cr)}</a></div>` : ""}
-        ${given && !ok ? `<div class="given">You said <b>${esc(given)}</b></div>` : ""}
+        ${given && !ok ? `<div class="given">${find ? "You clicked" : "You said"} <b>${esc(given)}</b></div>` : ""}
         <div class="actions"><button class="btn" id="gnext">Next</button></div>`;
       const nx = document.getElementById("gnext"); nx.focus(); nx.onclick = round;
     };
-    document.getElementById("gf").onsubmit = e => { e.preventDefault(); const v = $in.value.trim(); if (v) finish(v); };
+    document.getElementById("gf").onsubmit = e => { e.preventDefault(); if (!$in) return; const v = $in.value.trim(); if (v) finish(v); };
     document.getElementById("gskip").onclick = () => finish("");
+    if (find) document.querySelector(".findmap").addEventListener("click", e => { const t = e.target.closest("[data-i]"); if (t) finish("", +t.dataset.i); });
   };
   round();
 }

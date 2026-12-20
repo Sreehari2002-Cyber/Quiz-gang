@@ -573,3 +573,19 @@ body[data-page="review"] { --tc: #2f6fd6; } body[data-page="stats"] { --tc: #1c8
 body[data-page="game"] .kicker, body[data-page="hres"] .hero .kicker, body[data-page="mod"] .hero .kicker,
 body[data-page="review"] .hero .kicker, body[data-page="stats"] .hero .kicker { color: var(--tc); }
 body[data-page="hres"] .hero, body[data-page="mod"] .hero, body[data-page="review"] .hero, body[data-page="stats"] .hero { border-top: 3px solid var(--tc); padding-top: 18px; }
+
+/* map games: Name it / Find it switch, and the clickable map */
+.gmode { display: inline-flex; gap: 2px; padding: 3px; margin: 4px 0 8px; border-radius: 10px; background: rgba(127,127,127,.12); }
+.gmode button { border: 0; background: none; font: inherit; font-size: .92rem; padding: 6px 12px; border-radius: 8px; color: inherit; cursor: pointer; opacity: .7; }
+.gmode button.on { background: var(--card, #fff); opacity: 1; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+[data-theme="dark"] .gmode button.on { background: #26262a; }
+.findmap .us-st, .findmap .pick { cursor: pointer; }
+.findmap:not(.over) .us-st:hover { fill: #b9cde3; }
+[data-theme="dark"] .findmap:not(.over) .us-st:hover { fill: #4a5a70; }
+.findmap .pick { fill: rgba(0,0,0,0); stroke-width: 2.5; pointer-events: all; }
+.findmap:not(.over) .pick:hover { fill: rgba(221,51,51,.15); }
+.findmap .us-st.mp-ok { fill: #2f9e5b; }
+.findmap .us-st.mp-bad { fill: #d9534f; }
+.findmap .pick.ring-ok { stroke: #2f9e5b; stroke-width: 4; }
+.findmap.over .us-st, .findmap.over .pick { cursor: default; }
+.findhint { margin-top: 4px; }
