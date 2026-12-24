@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261220c";
-import { check, norm, lev } from "./grade.js?v=20261220c";
+import { openStore } from "./store.js?v=20261224a";
+import { check, norm, lev } from "./grade.js?v=20261224a";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -1608,6 +1608,7 @@ const GAMES = {
   nfl: { file: "nfl", title: "NFL logos", ask: "Which NFL team's logo is this?", blurb: "Name the American football team from its logo. Lettering is covered up." },
   flags: { file: "flags", title: "Flags", ask: "Whose flag is this?", blurb: "Name the country from its flag." },
   films: { file: "films", title: "Movie freak", ask: "Which film is this?", blurb: "IMDb's top 500 films. Name the film from its year and story." },
+  hitchcock: { file: "hitchcock", title: "Hitchcock", ask: "Which Hitchcock film is this?", blurb: "All 44 of his sound films. Name the film from its year, story and stars." },
 };
 const gameCache = {};
 // map games can be played two ways: name the filled-in place, or find a named place on the map
@@ -1657,8 +1658,9 @@ function gamePicture(g, it) {
   if (g === "animals") return `<img class="ganimal" src="data/games/animals/${it.img}" alt="A wild animal">`;
   if (g === "nhl" || g === "nfl") return `<img class="glogo" src="data/games/logos/${it.q}" alt="A team logo">`;
   if (g === "flags") return `<img class="gflag" src="data/games/flags/${it.f}.webp" alt="A flag">`;
-  if (g === "films" || g === "books") return `<div class="film"><div class="film-t${String(it.y).length > 6 ? " small" : ""}">${esc(String(it.y))}</div>
-      ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}</div>`;
+  if (g === "films" || g === "books" || g === "hitchcock") return `<div class="film"><div class="film-t${String(it.y).length > 6 ? " small" : ""}">${esc(String(it.y))}</div>
+      ${it.p ? `<p class="film-p">${esc(it.p)}</p>` : ""}
+      ${g === "hitchcock" ? `<div class="film-c">Starring <b>${it.c.map(esc).join(", ")}</b></div>` : ""}</div>`;
   if (GAMES[g].map) {
     // find mode: nothing filled in, every place is clickable and tiny ones get a ring you can click
     const all = gameCache[g], v = gameCache[g + ":view"], find = gameMode(g) === "find";
@@ -1674,7 +1676,8 @@ function mapFacts(g, it) {
   const note = it.note || (g === "states" && !c ? "Seat of the US government, not a state" : "");
   return `${note ? `<div class="facts-s">${esc(note)}</div>` : ""}${line ? `<div class="facts-s">${line}</div>` : ""}`;
 }
-const GUNIT = { states: "State", china: "Province", japan: "Prefecture", italy: "Region", france: "Region", uk: "Region", flags: "Flag", straits: "Strait", seas: "Sea", films: "Film", elements: "Element", books: "Book", animals: "Animal", nhl: "Team", nfl: "Team" };
+const oscarList = ow => `<ul class="oscars">${ow.map(w => { const [k, ...v] = w.split(": "); return `<li><b>${esc(k)}</b>${v.length ? ` · ${esc(v.join(": "))}` : ""}</li>`; }).join("")}</ul>`;
+const GUNIT = { states: "State", china: "Province", japan: "Prefecture", italy: "Region", france: "Region", uk: "Region", flags: "Flag", straits: "Strait", seas: "Sea", films: "Film", hitchcock: "Film", elements: "Element", books: "Book", animals: "Animal", nhl: "Team", nfl: "Team" };
 async function game(g) {
   header();
   const G = GAMES[g];
@@ -1698,7 +1701,7 @@ async function game(g) {
       ${find ? `<p class="fine findhint">Click it on the map. Tiny places have a red ring you can click.</p>
       <form id="gf" class="answer" autocomplete="off"><div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button></div></form>` : `
       <form id="gf" class="answer" autocomplete="off">
-        <input type="text" id="gans" placeholder="${g === "films" ? "Film name" : g === "books" ? "Title" : g === "animals" ? "Animal name" : g === "nhl" || g === "nfl" ? "Team name" : "Your answer"}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <input type="text" id="gans" placeholder="${g === "films" || g === "hitchcock" ? "Film name" : g === "books" ? "Title" : g === "animals" ? "Animal name" : g === "nhl" || g === "nfl" ? "Team name" : "Your answer"}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
         <div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form>`}
       <div id="gres" hidden></div></div></div>`;
@@ -1731,7 +1734,9 @@ async function game(g) {
         ${it.c && it.c.length ? `<div class="facts-s">Starring <b>${it.c.map(esc).join(", ")}</b></div>` : ""}
         <div class="facts-s">${esc(it.g)}</div>
         <div class="facts-s">${it.o ? `Won <b>${it.o} Oscar${it.o === 1 ? "" : "s"}</b>` : "No Oscar wins"}${it.on ? ` from ${it.on} nomination${it.on === 1 ? "" : "s"}` : ""} · IMDb ${it.r}</div>
-        ${it.ow ? `<ul class="oscars">${it.ow.map(w => { const [k, ...v] = w.split(": "); return `<li><b>${esc(k)}</b>${v.length ? ` · ${esc(v.join(": "))}` : ""}</li>`; }).join("")}</ul>` : ""}` : ""}
+        ${it.ow ? oscarList(it.ow) : ""}` : ""}
+        ${g === "hitchcock" ? `${it.cameo ? `<div class="facts-s">Hitchcock's cameo <b>${esc(it.cameo)}</b></div>` : ""}
+        ${it.ow ? `<div class="facts-s">Won <b>${it.ow.length} Oscar${it.ow.length === 1 ? "" : "s"}</b></div>${oscarList(it.ow)}` : ""}` : ""}
         ${g === "books" ? `<div class="facts-s">By <b>${esc(it.a)}</b></div>` : g === "elements" ? `<div class="facts-s">Symbol <b>${esc(it.s)}</b></div>` : g === "flags" ? `<div class="facts-s">Capital <b>${esc(it.cap)}</b> · ${esc(it.cont)}</div>` : G.map ? mapFacts(g, it) : it.between ? `<div class="facts-s">Between <b>${esc(it.between)}</b></div><div class="facts-s">Links ${esc(it.links)}</div>` : it.borders ? `<div class="facts-s">Bordered by <b>${esc(it.borders)}</b></div>` : ""}
         ${g === "nhl" || g === "nfl" ? `${it.q !== it.img ? `<img class="glogo small" src="data/games/logos/${it.img}" alt="">` : ""}<p class="trivia">${esc(it.t)}</p>` : ""}
         ${g === "animals" ? `<p class="trivia">${esc(it.t)}</p><div class="credit">Photo: <a href="${esc(it.src)}" target="_blank" rel="noopener">${esc(it.cr)}</a></div>` : ""}
