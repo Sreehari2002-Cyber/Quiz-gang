@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261224a";
-import { check, norm, lev } from "./grade.js?v=20261224a";
+import { openStore } from "./store.js?v=20261224b";
+import { check, norm, lev } from "./grade.js?v=20261224b";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -176,14 +176,21 @@ async function loadNames() {
 
 // ---------- screens ----------
 const cat = c => c ? `<span class="tag">${c === "geography" ? "Geography" : c === "history" ? "History" : esc(c)}</span>` : "";
-const mono = p => `<span class="mono">${esc(p[0])}</span>`;
+// a player's initial on their own colour
+const mono = (p, cls = "") => `<span class="mono m${isGuest(p) ? 6 : (PLAYERS.indexOf(p) + 7) % 7}${cls ? " " + cls : ""}" aria-hidden="true">${esc(dn(p)[0].toUpperCase())}</span>`;
+const CROWN = `<svg class="crown" viewBox="0 0 24 24" role="img" aria-label="Last week's champion"><title>Last week's champion</title><path d="M3 7.5l4.6 4L12 4.5l4.4 7 4.6-4L19 18H5z" fill="currentColor"/></svg>`;
+// the poster panel: a flat colour field with the day's artwork (art/<key>.svg, drawn by tools/design/build_art.py)
+const poster = (key, inner, { art = true, cls = "" } = {}) => `<section class="hero poster f-${key}${art ? "" : " no-art"}${cls ? " " + cls : ""}"><div class="poster-text">${inner}</div>${art ? `<div class="poster-art"><img src="art/${key}.svg" alt=""></div>` : ""}</section>`;
+const atKey = at => at.mode === "hosted" ? "host" : special(at) ? "pv" : topicOf(at.day);
+// one square per question: full points, some points, none
+const marks = at => `<div class="marks" role="img" aria-label="${at.ok.filter(Boolean).length} of ${at.n} right">${at.ok.map((o, k) => `<i class="${o ? (at.pts && at.pts[k] < MAX_PTS ? "part" : "full") : at.pts && at.pts[k] > 0 ? "part" : ""}"></i>`).join("")}</div>`;
 function alertBox(msg) {
   const d = document.createElement("div"); d.className = "notice"; d.textContent = msg; $app.prepend(d);
 }
 function header() {
-  document.body.dataset.page = "";
+  document.body.dataset.page = ""; document.body.dataset.topic = "";
   const p = me();
-  $who.innerHTML = p ? `<span class="who-name">${esc(dn(p))}</span><button class="link" id="sw">Switch</button>` : "";
+  $who.innerHTML = p ? `${mono(p)}<span class="who-name">${esc(dn(p))}</span><button class="link" id="sw">Switch</button>` : "";
   const lb = document.getElementById("lb");
   lb.hidden = !p || p === MOD || !!guestHid || isGuest(p);
   lb.onclick = () => leaderboard();
@@ -194,7 +201,7 @@ const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>`;
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#111a24" : "#f3ecdf";
+  document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#101217" : "#ffffff";
   const b = document.getElementById("theme");
   b.innerHTML = t === "dark" ? SUN : MOON;
   b.title = b.ariaLabel = t === "dark" ? "Switch to light mode" : "Switch to dark mode";
@@ -206,32 +213,36 @@ document.getElementById("theme").onclick = () => {
 };
 const loading = (t = "Loading…") => { $app.innerHTML = `<p class="loading">${t}</p>`; };
 
+// sign-in screens: Magellan's route on a globe beside the form
+function entry(html) {
+  document.body.dataset.page = "entry";
+  $app.innerHTML = `<div class="entry"><div class="entry-art"><img src="art/globe.svg" alt="A globe with Magellan's route from Spain around South America into the Pacific"></div><div class="entry-main">${html}</div></div>`;
+}
 function pick() {
   header();
   if (guestHid) return guestPick();
-  $app.innerHTML = `<section class="hero">
-      <div class="kicker">Crew manifest</div>
+  entry(`<section class="hero">
       <h1>Who's on deck?</h1>
-      <p class="lede">A daily voyage through history and geography: ten questions, the same for the whole crew.</p>
+      <p class="lede">Ten questions a day, a new topic every day, and the same set for the whole crew.</p>
     </section>
     <div class="crew">${PLAYERS.map(p => `<button class="crew-btn" data-p="${p}">${mono(p)}<span>${p}</span></button>`).join("")}</div>
     ${store.shared ? `<p class="fine">Each name is locked with a 4-digit PIN. The first PIN typed for a name becomes its PIN.</p>` : ""}
-    <p class="fine mod-link"><button class="link" data-p="${MOD}">Moderator sign-in</button></p>`;
+    <p class="fine mod-link"><button class="link" data-p="${MOD}">Moderator sign-in</button></p>`);
   $app.querySelectorAll("[data-p]").forEach(b => b.onclick = () => store.shared ? pinScreen(b.dataset.p) : choose(b.dataset.p));
 }
 const choose = p => { localStorage.setItem("quizgang:me", p); home(); };
 
 function pinScreen(p) {
-  $app.innerHTML = `<section class="hero center">
-      ${mono(p).replace('class="mono"', 'class="mono lg"')}
+  entry(`<section class="hero">
+      ${mono(p, "lg")}
       <h1>${esc(p)}</h1>
       <p class="lede">Enter your 4-digit PIN. First time here? The PIN you type now becomes yours, so remember it.</p>
     </section>
     <form id="f" class="pin-form" autocomplete="off">
       <input type="password" id="pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="····" aria-label="PIN">
       <p id="msg" class="err" role="alert"></p>
-      <div class="actions center"><button type="button" class="btn ghost" id="back">Back</button><button type="submit" class="btn" id="ok">Continue</button></div>
-    </form>`;
+      <div class="actions"><button type="submit" class="btn" id="ok">Continue</button><button type="button" class="btn ghost" id="back">Back</button></div>
+    </form>`);
   const $pin = document.getElementById("pin"), $msg = document.getElementById("msg"), $ok = document.getElementById("ok");
   $pin.focus();
   $pin.oninput = () => { $pin.value = $pin.value.replace(/\D/g, "").slice(0, 4); };
@@ -244,9 +255,9 @@ function pinScreen(p) {
       const r = await store.auth.signIn(p, $pin.value);
       if (r === "wrong") { $msg.textContent = `That's not the PIN for ${p}.`; $pin.value = ""; $pin.focus(); $ok.disabled = false; return; }
       if (r === "created") {
-        $app.innerHTML = `<section class="hero center">${mono(p).replace('class="mono"', 'class="mono lg"')}<h1>PIN saved</h1>
+        entry(`<section class="hero">${mono(p, "lg")}<h1>PIN saved</h1>
           <p class="lede">${esc(p)} is yours now. Use the same PIN when you sign in on another phone or browser.</p>
-          <div class="actions center"><button class="btn" id="go2">Continue</button></div></section>`;
+          <div class="actions"><button class="btn" id="go2">Continue</button></div></section>`);
         document.getElementById("go2").onclick = () => choose(p);
         return;
       }
@@ -301,9 +312,11 @@ function stats(attempts, players = PLAYERS) {
 }
 
 // a leaderboard table: rank, name (tap for stats), quizzes played, distinctive answers, total points
+const scoreBar = (v, top) => `<i class="bar" aria-hidden="true"><i style="width:${top > 0 ? Math.max(0, Math.min(100, Math.round(100 * v / top))) : 0}%"></i></i>`;
+const whoCell = (p, name, dec, v, top) => `<td class="pl">${mono(p)}<span class="pl-n">${name}${dec}${scoreBar(v, top)}</span></td>`;
 const ledgerTable = (rs, p, dec = () => "", o = {}) => `<table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Played</th>${o.right ? `<th class="num" title="Questions answered right">Right</th>` : ""}<th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
-        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td><td>${guestHid || isGuest(r.p) ? `<span class="name">${esc(dn(r.p))}</span>` : `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`}${dec(r.p)}</td><td class="num">${r.n || "–"}</td>${o.right ? `<td class="num">${r.n ? r.r : "–"}</td>` : ""}<td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? Math.round(r.sum * 10) / 10 : "–"}</td></tr>`).join("")}</tbody>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td>${whoCell(r.p, guestHid || isGuest(r.p) ? `<span class="name">${esc(dn(r.p))}</span>` : `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`, dec(r.p), r.sum, Math.max(...rs.map(x => x.sum)))}<td class="num">${r.n || "–"}</td>${o.right ? `<td class="num">${r.n ? r.r : "–"}</td>` : ""}<td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? Math.round(r.sum * 10) / 10 : "–"}</td></tr>`).join("")}</tbody>
       </table>`;
 // winners of every finished week (Sunday to Saturday, daily sets only); equal top points share the win
 function weekWinners(attempts, d) {
@@ -318,6 +331,17 @@ function weekWinners(attempts, d) {
 const crownFor = (attempts, d) => {
   const last = weekWinners(attempts, d).find(x => x.w === weekOf(d) - 1);
   return last ? last.names : [];
+};
+
+const icon = d => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  daily: icon(`<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.3 5.3-5.3 2.3 2.3-5.3z"/>`),
+  pv: icon(`<circle cx="12" cy="12" r="9"/><path d="M8.5 8h7M8.5 11h7M9 8c5 0 5 6 0 6l4.5 3.5"/>`),
+  games: icon(`<rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/><circle cx="17" cy="7" r="3.5"/><path d="M7 13.5l3.5 7h-7z"/>`),
+  host: icon(`<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/><path d="M14 6.5l3.5 3.5"/>`),
+  appeals: icon(`<path d="M12 4v16M7.5 20h9M5 7h14M5 7l-2.5 6.5h5zM19 7l-2.5 6.5h5z"/>`),
+  log: icon(`<path d="M5 20V11M12 20V4M19 20v-6"/>`),
+  past: icon(`<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4.5V8.5h4"/><path d="M12 8v4.5l3 1.8"/>`),
 };
 
 async function home() {
@@ -348,9 +372,10 @@ async function home() {
 
   let hero;
   if (!haveSet) hero = `<h1>The hold is empty.</h1><p class="lede">No questions left for today. More are on the way.</p>`;
-  else if (done) hero = `<h1>Logged for today, ${esc(p)}.</h1>
+  else if (done) hero = `<h1 class="mid">Logged for today, ${esc(p)}.</h1>
       <div class="score"><span class="score-n">${total(mineToday)}</span><span class="score-of">/ ${outOf(mineToday)} points</span></div>
-      <div class="actions"><button class="btn ghost" id="mine">Review your answers</button><button class="btn" id="share-today">Share on WhatsApp</button></div>`;
+      ${marks(mineToday)}
+      <div class="actions"><button class="btn" id="mine">Review your answers</button><button class="btn ghost" id="share-today">Share on WhatsApp</button></div>`;
   else hero = `<h1>Ten questions.<br>One attempt.</h1>
       <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>`;
 
@@ -373,13 +398,11 @@ async function home() {
       : mine && mine.done ? `<div class="score"><span class="score-n">${total(mine)}</span><span class="score-of">/ ${outOf(mine)} points</span></div>
           <div class="actions"><button class="btn ghost" id="sp-mine">Review your answers</button></div>`
       : `<div class="actions"><button class="btn" id="${mine ? "sp-resume" : "sp-go"}">${mine ? `Continue ${SPECIAL}` : `Begin ${SPECIAL}`}</button></div>`;
-    spHero = `<section class="hero special">
-      <div class="kicker">${dayDate(live.day)} to ${fmtIST(SP_CLOSE(live.day)).split(",")[0]}</div>
+    spHero = poster("pv", `<div class="kicker">${dayDate(live.day)} to ${fmtIST(SP_CLOSE(live.day)).split(",")[0]}</div>
       <h1 class="special-t">${SPECIAL}</h1>
       <p class="lede">${live.title ? esc(live.title) + ". " : ""}${live.n} questions written by the gang. One attempt${st === "open" ? `, closes <b>${fmtIST(SP_CLOSE(live.day))}</b>` : ""}.</p>
       ${btn}
-      ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}
-    </section>`;
+      ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}`);
   }
   const spTable = closed.length ? `
     <section class="special-table">
@@ -388,7 +411,7 @@ async function home() {
         const list = spOf(w), mine = list.find(a => a.player === p);
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
         return `<li><button class="voyage" data-sp="${w.week}">
-          <span class="v-date"><span class="v-day">${SPECIAL}</span>${dayDate(w.day)}</span>
+          <img class="v-art" src="art/pv.svg" alt=""><span class="v-date">${dayDate(w.day)}<span class="v-topic">${w.title ? esc(w.title) : SPECIAL}</span></span>
           <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
           <span class="v-go">Review →</span></button></li>`;
       }).join("")}</ul>` : ""}
@@ -408,16 +431,24 @@ async function home() {
     ["log", "Today's log", ""],
     ["past", "Past voyages", ""],
   ];
+  // the week at a glance: each day's topic with this player's score; finished days open their review
+  const weekStrip = `<section class="week"><h2>This week</h2><ol>${Array.from({ length: 7 }, (_, i) => {
+    const k = weekFirst(wk) + i, a = (byDay.get(k) || []).find(x => x.player === p && x.cur >= 0), key = topicOf(k);
+    const what = k > d ? "" : a && (a.done || k < d) ? `<b>${total(a)}</b>` : k === d ? "Today" : "Missed";
+    const [wd] = dayDate(k).split(",");
+    const inner = `<img src="art/${key}.svg" alt=""><span class="wk-d">${wd}</span><span class="wk-t">${TOPICS[key]}</span><span class="wk-s">${what}</span>`;
+    return `<li class="${k > d ? "next" : k === d ? "now" : ""}">${k < d ? `<button data-day="${k}" aria-label="${dayDate(k)}, ${TOPICS[key]}, review">${inner}</button>` : `<div>${inner}</div>`}</li>`;
+  }).join("")}</ol></section>`;
   let pane = sessionStorage.getItem("magellan:pane") || "daily";
   if (!PANES.some(x => x[0] === pane)) pane = "daily";
   document.body.dataset.page = "home";
   $app.innerHTML = `<div class="homegrid">
-    <nav class="hometabs" role="tablist" aria-label="Sections">${PANES.map(([k, label, badge]) => `<button class="htab t-${k}" role="tab" data-pane="${k}" aria-selected="${k === pane}"><span>${esc(label)}</span>${badge ? `<i class="hbadge">${badge}</i>` : ""}</button>`).join("")}</nav>
+    <nav class="hometabs" role="tablist" aria-label="Sections">${PANES.map(([k, label, badge]) => `<button class="htab t-${k}" role="tab" data-pane="${k}" aria-selected="${k === pane}">${ICONS[k]}<span>${esc(label)}</span>${badge ? `<i class="hbadge">${badge}</i>` : ""}</button>`).join("")}</nav>
     <div class="panes">
     <div class="pane t-daily" data-p="daily">
-    <section class="hero">
-      <div class="kicker">${dayLabel(d)}</div>
-      ${hero}
+    ${poster(topicOf(d), `<div class="kicker">${dayLabel(d)}</div>
+      ${hero}`)}
+    <section class="brief">
       <ul class="rules">
         <li><b>${SECONDS} s</b> per question</li>
         <li><b>10 pts</b> if right within 30 s, then 1 less every 5 s</li>
@@ -425,16 +456,17 @@ async function home() {
       </ul>
       <p class="fine">Next set in <b>${untilNext()}</b>, at 9:00 AM.${store.shared ? "" : ` <span class="err">Test mode: scores stay on this device.</span>`}</p>
     </section>
+    ${weekStrip}
     ${installBox()}
     </div>
-    <div class="pane t-pv" data-p="pv">${spHero || `<section class="hero"><div class="kicker">Sunday special</div><h1 class="special-t">${SPECIAL}</h1><p class="lede">The next one opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM.</p></section>`}${spTable}</div>
+    <div class="pane t-pv" data-p="pv">${spHero || poster("pv", `<div class="kicker">Sunday special</div><h1 class="special-t">${SPECIAL}</h1><p class="lede">The next one opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM.</p>`)}${spTable}</div>
     <div class="pane t-games" data-p="games">${gamesBox()}</div>
     <div class="pane t-host" data-p="host">${hostedBox(all, hosted, p)}</div>
     <div class="pane t-appeals" data-p="appeals">${appealsHtml || `<section><h2>Your appeals</h2><p class="muted">No appeals yet. After a quiz, tap "Appeal" on any answer you think was marked wrong, and the Moderator will decide.</p></section>`}</div>
     <div class="pane t-log" data-p="log">
     <section>
       <h2>Today's log</h2>
-      ${played(todays).length ? `<ol class="log">${played(todays).map(a => `<li class="${a.player === p ? "me" : ""}"><span>${esc(a.player)}</span><span class="num">${a.done ? total(a) : `<span class="muted">sailing…</span>`}</span></li>`).join("")}</ol>`
+      ${played(todays).length ? `<ol class="log">${played(todays).map(a => `<li class="${a.player === p ? "me" : ""}">${mono(a.player)}<span class="pl-n">${esc(a.player)}${scoreBar(a.done ? total(a) : 0, outOf(a))}</span><span class="num">${a.done ? total(a) : `<span class="muted">sailing…</span>`}</span></li>`).join("")}</ol>`
         : `<p class="muted">Nobody has played today's set yet.</p>`}
     </section>
     </div>
@@ -445,7 +477,7 @@ async function home() {
         const list = byDay.get(k) || [], mine = list.find(a => a.player === p);
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
         return `<li><button class="voyage" data-day="${k}">
-          <span class="v-date"><span class="v-day">Day ${k + 1}</span>${dayDate(k)}<span class="v-topic">${TOPICS[topicOf(k)]}</span></span>
+          <img class="v-art" src="art/${topicOf(k)}.svg" alt=""><span class="v-date">${dayDate(k)}<span class="v-topic">Day ${k + 1} · ${TOPICS[topicOf(k)]}</span></span>
           <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
           <span class="v-go">Review →</span></button></li>`;
       }).join("")}</ul>` : `<p class="muted">The first set is today. From tomorrow, every finished set appears here with its answers, even if you missed it.</p>`}
@@ -523,7 +555,7 @@ async function leaderboard(tab = "daily") {
   const { all, weeks, hosted } = data, d = today(), wk = weekOf(d);
   const attempts = all.filter(daily);
   const champs = crownFor(attempts, d);
-  const deco = name => (champs.includes(name) ? ` <span class="crown" title="Last week's champion">👑</span>` : "");
+  const deco = name => (champs.includes(name) ? CROWN : "");
   const spAtt = all.filter(special);
   let body;
   if (tab === "weekly") {
@@ -539,7 +571,7 @@ async function leaderboard(tab = "daily") {
       <h2>Weeks won</h2>
       <table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Weeks won</th></tr></thead>
-        <tbody>${count.map(r => `<tr class="${r.q === p ? "me" : ""}"><td class="rank">${r.n ? count.filter(x => x.n > r.n).length + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.q)}">${esc(r.q)}</button>${champs.includes(r.q) ? ` <span class="crown">👑</span>` : ""}</td><td class="num avg">${r.n || "–"}</td></tr>`).join("")}</tbody>
+        <tbody>${count.map(r => `<tr class="${r.q === p ? "me" : ""}"><td class="rank">${r.n ? count.filter(x => x.n > r.n).length + 1 : ""}</td>${whoCell(r.q, `<button class="link name" data-stats="${esc(r.q)}">${esc(r.q)}</button>`, champs.includes(r.q) ? CROWN : "", r.n, count[0].n)}<td class="num avg">${r.n || "–"}</td></tr>`).join("")}</tbody>
       </table>
       ${wins.length ? `<ul class="winners">${wins.slice().reverse().map(x => `<li>Week ${x.w + 1} · ${dayDate(weekFirst(x.w))} to ${dayDate(weekLast(x.w))}: <b>${x.names.map(esc).join(" and ")}</b> with ${x.pts} points</li>`).join("")}</ul>`
         : `<p class="fine">The first week ends on ${dayDate(weekLast(0))}. Its winner is counted here from ${dayDate(weekFirst(1))} at 9:00 AM.</p>`}
@@ -614,7 +646,7 @@ async function leaderboard(tab = "daily") {
       <h2>Months won</h2>
       <table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Months won</th></tr></thead>
-        <tbody>${mCount.map(r => `<tr class="${r.q === p ? "me" : ""}"><td class="rank">${r.n ? mCount.filter(x => x.n > r.n).length + 1 : ""}</td><td><button class="link name" data-stats="${esc(r.q)}">${esc(r.q)}</button></td><td class="num avg">${r.n || "–"}</td></tr>`).join("")}</tbody>
+        <tbody>${mCount.map(r => `<tr class="${r.q === p ? "me" : ""}"><td class="rank">${r.n ? mCount.filter(x => x.n > r.n).length + 1 : ""}</td>${whoCell(r.q, `<button class="link name" data-stats="${esc(r.q)}">${esc(r.q)}</button>`, "", r.n, mCount[0].n)}<td class="num avg">${r.n || "–"}</td></tr>`).join("")}</tbody>
       </table>
       ${mWins.length ? `<ul class="winners">${mWins.slice().reverse().map(x => `<li>${esc(monthName(x.m))}: <b>${x.names.map(esc).join(" and ")}</b> with ${x.pts} points</li>`).join("")}</ul>`
         : `<p class="fine">${esc(monthName(curM))} is the first month. Its winner is counted here once the month's last special closes.</p>`}
@@ -636,11 +668,11 @@ async function leaderboard(tab = "daily") {
       <h2>${dayLabel(d)}</h2>
       ${rows.length ? `<table class="ledger">
         <thead><tr><th></th><th>Player</th><th class="num">Right</th><th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
-        <tbody>${rows.map(r => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${rows.filter(x => x.pts > r.pts).length + 1}</td><td><button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>${deco(r.p)}</td><td class="num">${r.right}/10</td><td class="num u">${r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.pts}</td></tr>`).join("")}</tbody>
+        <tbody>${rows.map(r => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${rows.filter(x => x.pts > r.pts).length + 1}</td>${whoCell(r.p, `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`, deco(r.p), r.pts, 100)}<td class="num">${r.right}/10</td><td class="num u">${r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.pts}</td></tr>`).join("")}</tbody>
       </table>` : `<p class="muted">Nobody has finished today's quiz yet.</p>`}
       ${sailing.length ? `<p class="fine">Still playing: ${sailing.map(esc).join(", ")}.</p>` : ""}
       ${waiting.length ? `<p class="fine">Not started yet: ${waiting.map(esc).join(", ")}.</p>` : ""}
-      <p class="fine">Today's quiz only. It closes and a new one starts at 9:00 AM. <b>D</b> is for distinctive answers: questions only that player got right. 👑 is last week's champion. Tap a name for their stats.</p>
+      <p class="fine">Today's quiz only. It closes and a new one starts at 9:00 AM. <b>D</b> is for distinctive answers: questions only that player got right. ${CROWN} marks last week's champion. Tap a name for their stats.</p>
     </section>`;
   }
   const tabs = [["daily", "Today"], ["weekly", "Weekly"], ["topics", "Topics"], ["hosted", "Hosted"], ["special", SPECIAL]];
@@ -657,6 +689,8 @@ async function leaderboard(tab = "daily") {
     <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`;
   document.body.dataset.page = "lb";
   $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => leaderboard(b.dataset.tab));
+  const tabRow = $app.querySelector(".lbtabs"), tabOn = tabRow.querySelector('[aria-selected="true"]');
+  tabRow.scrollLeft = tabOn.offsetLeft - (tabRow.clientWidth - tabOn.offsetWidth) / 2;
   const hsel = document.getElementById("hsel"); if (hsel) hsel.onchange = () => leaderboard("hosted:" + hsel.value);
   $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
   $app.querySelectorAll("[data-hres]").forEach(b => b.onclick = () => hostedResults(b.dataset.hres));
@@ -702,7 +736,7 @@ async function play(at) {
           : `<input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">`}
         <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form></div></div>`;
-    document.body.dataset.page = "play";
+    document.body.dataset.page = "play"; document.body.dataset.topic = atKey(at);
     const $ans = document.getElementById("ans");
     $ans.focus();
     let doneQ = false;
@@ -797,13 +831,13 @@ async function review(at, qs, list) {
     if (!x) return at.ok[k] ? "" : `<div class="appeal"><button class="btn ghost small" data-appeal="${k}">Appeal: my answer is right</button></div>`;
     return `<div class="appeal ap-${x.status}">${x.status === "open" ? "Appeal sent, waiting for the moderator" : x.status === "accepted" ? `Appeal accepted by ${esc(x.by)}` : `Appeal rejected by ${esc(x.by)}`}</div>`;
   };
+  document.body.dataset.topic = atKey(at);
   $app.innerHTML = `
-    <section class="hero">
-      <div class="kicker">${atLabel(at)} · ${esc(dn(at.player))}</div>
+    ${poster(atKey(at), `<div class="kicker">${atLabel(at)} · ${esc(dn(at.player))}</div>
       <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right</span></div>
+      ${marks(at)}
       ${othersLine(list, at)}
-      <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>
-    </section>
+      <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>`, { art: at.mode !== "hosted", cls: "compact" })}
     <ol class="review">${qs.map((q, k) => {
       const g = at.given[k];
       const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts) : null, nh = hits ? hits.filter(Boolean).length : 0;
@@ -839,14 +873,13 @@ async function reviewDay(d, list, sp) {
   if (sp ? spState(sp) !== "closed" && me() !== SETTER : d >= today()) return home();
   loading();
   const qs = sp ? await specialQuestions(sp.week) : await dayQuestions(d);
+  document.body.dataset.topic = sp ? "pv" : topicOf(d);
   $app.innerHTML = `
-    <section class="hero">
-      <div class="kicker">${sp ? `${SPECIAL} · ${dayDate(d)}` : dayLabel(d)}</div>
+    ${poster(sp ? "pv" : topicOf(d), `<div class="kicker">${sp ? `${SPECIAL} · ${dayDate(d)}` : dayLabel(d)}</div>
       <h1>The answers</h1>
       <p class="lede">${sp && me() === SETTER ? "Your questions, with the crew's scores so far." : "You didn't sail this one, but here's what was asked."}</p>
       ${othersLine(list)}
-      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
-    </section>
+      <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`, { cls: "compact" })}
     <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>`)).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
@@ -945,8 +978,8 @@ async function statsPage(p) {
   const sp = all.filter(a => special(a) && a.player === p && a.done);
   const tile = (n, label) => `<div class="tile"><b>${n}</b><span>${label}</span></div>`;
   $app.innerHTML = `
-    <section class="hero">
-      <div class="kicker">Ship's log</div>
+    <section class="hero who-hero">
+      ${mono(p, "lg")}
       <h1>${esc(p)}</h1>
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>
     </section>
@@ -963,6 +996,11 @@ async function statsPage(p) {
         ${tile(streak(all, p), "day streak now")}
         ${tile(bestStreak(all, p), "longest streak")}
       </div>
+    </section>
+    <section class="st-wide">
+      <h2>Set by set</h2>
+      <div class="runs"><ol>${mine.slice(-30).map(a => `<li class="t-topic-${topicOf(a.day)}" title="${esc(dayLabel(a.day))}: ${total(a)} of ${outOf(a)}"><b>${total(a)}</b><i style="height:${Math.max(1.5, 100 * total(a) / outOf(a))}%"></i><span>${dayDate(a.day).split(", ").pop()}</span></li>`).join("")}</ol></div>
+      <p class="fine">Points out of 100 in ${mine.length > 30 ? "the last 30 sets" : "every set"}, in the colour of the day's topic.</p>
     </section>
     <section>
       <h2>Subjects</h2>
@@ -982,7 +1020,7 @@ async function statsPage(p) {
     ${h2h.length ? `<section>
       <h2>Head to head</h2>
       <table class="ledger h2h"><thead><tr><th>Against</th><th class="num">Won</th><th class="num">Lost</th><th class="num">Tied</th></tr></thead>
-      <tbody>${h2h.map(r => `<tr><td>${esc(r.o)}</td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.t}</td></tr>`).join("")}</tbody></table>
+      <tbody>${h2h.map(r => `<tr><td class="pl">${mono(r.o)}<span class="pl-n">${esc(r.o)}</span></td><td class="num">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.t}</td></tr>`).join("")}</tbody></table>
       <p class="fine">Days you both finished the daily set, by points.</p>
     </section>` : ""}</div>`}`;
   document.body.dataset.page = "stats";
@@ -1190,17 +1228,17 @@ async function hostAnswers(h, list) {
 }
 // the sign-in page for a quiz link: any name (crew names use their own PIN) and a 4-digit PIN
 function guestPick() {
-  $app.innerHTML = `<section class="hero">
+  entry(`<section class="hero">
       <div class="kicker">Magellan · hosted quiz</div>
       <h1>Who's playing?</h1>
       <p class="lede">Type your name and a 4-digit PIN. First time here? The PIN you type now becomes yours, so remember it for coming back to see your results.</p>
     </section>
     <form id="gpf" class="pin-form guest-form" autocomplete="off">
-      <input type="text" id="gname" maxlength="24" placeholder="Your name" aria-label="Your name" autocapitalize="words">
+      <input type="text" id="gname" class="hin" maxlength="24" placeholder="Your name" aria-label="Your name" autocapitalize="words">
       <input type="password" id="pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="····" aria-label="PIN">
       <p id="msg" class="err" role="alert"></p>
-      <div class="actions center"><button type="submit" class="btn" id="ok">Continue</button></div>
-    </form>`;
+      <div class="actions"><button type="submit" class="btn" id="ok">Continue</button></div>
+    </form>`);
   const $n = document.getElementById("gname"), $pin = document.getElementById("pin"), $msg = document.getElementById("msg"), $ok = document.getElementById("ok");
   $n.focus();
   $pin.oninput = () => { $pin.value = $pin.value.replace(/\D/g, "").slice(0, 4); };
@@ -1615,13 +1653,15 @@ const gameCache = {};
 const gameMode = (g, v) => { const k = `magellan:game:${g}:mode`; if (v) localStorage.setItem(k, v); return GAMES[g] && GAMES[g].map && localStorage.getItem(k) === "find" ? "find" : "name"; };
 const gameTitle = k => { const [g, m] = k.split(":"); return GAMES[g] ? GAMES[g].title + (m === "find" ? " (find it)" : "") : k; };
 const gameBest = (g, v) => { const k = `magellan:game:${g}:best`; if (v != null) localStorage.setItem(k, v); return +(localStorage.getItem(k) || 0); };
+const GAME_SHELVES = [["Maps", ["states", "china", "japan", "italy", "france", "uk", "straits", "seas"]],
+  ["Picture rounds", ["flags", "animals", "nhl", "nfl"]], ["Stories and science", ["films", "hitchcock", "books", "elements"]]];
 function gamesBox() {
   return `<section>
       <h2>Games</h2>
-      <p class="lede small">Practice as much as you like. No timer, no leaderboard.</p>
-      <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button class="game-btn" data-game="${k}"><span class="gb-dot" aria-hidden="true"></span>
-        <span class="gb-text"><b>${esc(g.title)}</b><span>${esc(g.blurb)}</span></span>
-        <span class="gb-best">${gameBest(k) ? `Best <b>${gameBest(k)}</b>` : ""}</span><span class="gb-go">→</span></button>`).join("")}</div>
+      <p class="lede">Practice as much as you like. No timer, no leaderboard.</p>
+      ${GAME_SHELVES.map(([name, keys]) => `<h3>${name}</h3><div class="games">${keys.map(k => [k, GAMES[k]]).map(([k, g]) => `<button class="game-btn" data-game="${k}">
+        <img src="art/games/${k}.svg" alt="" loading="lazy"><span class="gb-text"><b>${esc(g.title)}</b><span>${esc(g.blurb)}</span></span>
+        ${gameBest(k) ? `<span class="gb-best">Best run <b>${gameBest(k)}</b></span>` : ""}</button>`).join("")}</div>`).join("")}
     </section>`;
 }
 // every round is counted (rounds, right, best run, last played) and saved for the player so the Moderator can see it
@@ -1696,7 +1736,7 @@ async function game(g) {
       <div class="qbar"><div class="kicker">${esc(G.title)}</div><div><button class="link" id="greset">Start over</button> <button class="link back">Done</button></div></div>
       ${G.map ? `<div class="gmode" role="group" aria-label="How to play"><button class="${find ? "" : "on"}" data-mode="name">Name it</button><button class="${find ? "on" : ""}" data-mode="find">Find it on the map</button></div>` : ""}
       <p class="fine gscore">${GUNIT[g] || "Round"} ${pos} of ${items.length} · ${played ? `${right} of ${played} right` : "Unlimited play"} · streak ${streak} · best ${gameBest(gk)}</p>
-      <div class="gplay"><div class="gpic">${gamePicture(g, it)}</div><div class="gside">
+      <div class="gplay"><div class="gpic g-${g}">${gamePicture(g, it)}</div><div class="gside">
       <div class="q">${find ? `Where is <b>${esc(it.n)}</b>?` : esc(G.ask)}</div>
       ${find ? `<p class="fine findhint">Click it on the map. Tiny places have a red ring you can click.</p>
       <form id="gf" class="answer" autocomplete="off"><div class="actions"><button class="btn ghost" type="button" id="gskip">Pass</button></div></form>` : `

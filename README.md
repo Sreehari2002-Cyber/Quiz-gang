@@ -13,6 +13,7 @@ then 1 less every 5 s.
 - Text is set in Calibri (Carlito, its free metric-compatible twin, where Calibri isn't installed).
 
 - `index.html`, `app.js`, `grade.js`, `store.js`, `style.css` — the static site (GitHub Pages).
+- `art/` — a poster for each day's topic, the sign-in globe and a cover per game, all drawn by `tools/design/build_art.py`.
 - `config.js` — Firebase web config (public by design; protection comes from `firestore.rules`).
 - `data/` — history & geography questions taken from our Anki quiz decks and rewritten short, in shards of 500;
   `img/` holds the question pictures (WebP, max 800 px); `names.json` is the look-alike answer guard.
