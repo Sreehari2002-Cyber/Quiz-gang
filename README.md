@@ -1,9 +1,9 @@
 # Magellan
 
 A history & geography quiz for six friends. Every day at 9:00 AM India time a new set of 10 questions
-unlocks, the same for everyone, with one try each (typed answers, 60 seconds per question). Past sets can be
-reviewed with their answers whether you played them or not. Points: 10 for a right answer within 30 s,
-then 1 less every 5 s.
+unlocks, the same for everyone, with one try each (typed answers, 10 minutes for the whole set). Past sets can be
+reviewed with their answers whether you played them or not. Points: 10 for every
+right answer, however long it took (sets before 27 Dec 2026 had 60 seconds a question and points for speed).
 
 - **Paisa Vasooli**: the Sunday special, with the gang's own questions (`data/special/`). Opens Sunday 9:00 AM,
   closes Monday 10:00 PM, and has its own leaderboard.

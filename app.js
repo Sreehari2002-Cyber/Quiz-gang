@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261224b";
-import { check, norm, lev } from "./grade.js?v=20261224b";
+import { openStore } from "./store.js?v=20261227a";
+import { check, norm, lev } from "./grade.js?v=20261227a";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -16,6 +16,15 @@ const pointsFor = secs => Math.max(0, MAX_PTS - Math.max(0, Math.ceil((secs - FU
 // quizzes saved before speed scoring stored the number correct, so count those as 10 each
 const total = a => a.pts ? (a.score || 0) : (a.score || 0) * MAX_PTS;
 const outOf = a => a.n * MAX_PTS;
+// From Sun 27 Dec 2026 (day 14) the daily quiz has one 10-minute clock for the whole set, to spend as the player
+// likes, and a right answer is worth 10 points however long it took. Earlier daily sets keep their speed points;
+// Paisa Vasooli and hosted quizzes still use a clock per question.
+const FLAT_FROM = 14, SET_SECS = 600;
+const flat = at => !!at && at.mode === "daily" && at.day >= FLAT_FROM;
+// seconds left on a set's clock; it starts with the first question and keeps running if the page is closed
+const setLeft = at => SET_SECS - Math.max(0, Date.now() - (at.t0 || at.ts)) / 1000;
+const took = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
+const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const $app = document.getElementById("app");
 const $who = document.getElementById("who");
 let store, meta, names = null;
@@ -88,7 +97,7 @@ const dayIds = d => {
 };
 // ---------- questions with several parts (data/parts.json) ----------
 // From Wed 16 Dec (day 3), a daily question that asks for two (or more) things is worth an equal share of its
-// points per part: 5 + 5 for two parts. Each part still loses points with time in the same ratio.
+// points per part: 5 + 5 for two parts. On speed-scored days each part loses points with time in the same ratio.
 const PARTS_FROM = 3;
 let PARTS = {};
 const partsFor = (at, q) => at && at.mode === "daily" && at.day >= PARTS_FROM && q ? PARTS[String(q.id)] || null : null;
@@ -104,7 +113,15 @@ function partHits(given, parts) {
 const EXTRA_FROM = 4, EXTRA_SECS = 30;
 const limitFor = (at, q) => partsFor(at, q) && at.day >= EXTRA_FROM ? SECONDS + EXTRA_SECS : SECONDS;
 const ptsIn = (secs, lim = SECONDS) => pointsFor(secs * SECONDS / lim);
-const partPts = (secs, hits, lim = SECONDS) => Math.round(ptsIn(secs, lim) * hits.filter(Boolean).length / hits.length * 10) / 10;
+// what a fully right answer to a question earned: always 10 on the 10-minute sets, else by speed
+const worthOf = (at, secs, lim = SECONDS) => flat(at) ? MAX_PTS : ptsIn(secs, lim);
+const partPts = (at, secs, hits, lim = SECONDS) => Math.round(worthOf(at, secs, lim) * hits.filter(Boolean).length / hits.length * 10) / 10;
+// a page left open from before the change may have saved speed points for a 10-minute set
+const applyFlat = a => {
+  if (!flat(a) || !a.pts) return a;
+  const pts = a.ok.map((o, k) => o ? MAX_PTS : a.pts[k]);
+  return { ...a, pts, score: Math.round(pts.reduce((x, y) => x + y, 0) * 10) / 10 };
+};
 // re-mark saved answers to multi-part questions (also fixes answers typed in one box before the boxes existed)
 function applyParts(a) {
   if (a.mode !== "daily" || a.day < PARTS_FROM || !a.pts) return a;
@@ -117,7 +134,7 @@ function applyParts(a) {
     const h = partHits(a.given[k], parts);
     hits[k] = h; ok[k] = h.every(Boolean);
     const lim = (a.lim && a.lim[k]) || SECONDS;
-    pts[k] = partPts(a.secs && a.secs[k] != null ? a.secs[k] : lim, h, lim);
+    pts[k] = partPts(a, a.secs && a.secs[k] != null ? a.secs[k] : lim, h, lim);
   });
   return { ...a, ok, pts, hits, score: Math.round(pts.reduce((x, y) => x + y, 0) * 10) / 10 };
 }
@@ -269,7 +286,7 @@ function pinScreen(p) {
   };
 }
 
-// accepted appeals turn a wrong answer right, with the points its time would have earned
+// accepted appeals turn a wrong answer right, with the points it would have earned
 // (also repairs an answer that was marked right but saved with 0 points, e.g. Jameer's "Kiwi" on 13 Dec)
 // answers Sreehari (the organiser) has ruled correct by hand; they work like accepted appeals
 const GRANTS = [
@@ -283,7 +300,7 @@ function withAppeals(at, appeals) {
   if ((!won.length && !unpaid.length) || !at.pts) return at;
   const ok = [...at.ok], pts = [...at.pts], given = [...at.given], secs = at.secs ? [...at.secs] : at.secs;
   for (const x of won) { if (x.as) given[x.k] = x.as; if (x.secs != null && secs) secs[x.k] = x.secs; }
-  const timed = k => { const lim = (at.lim && at.lim[k]) || SECONDS; return ptsIn(secs && secs[k] != null ? secs[k] : lim, lim); };
+  const timed = k => { const lim = (at.lim && at.lim[k]) || SECONDS; return worthOf(at, secs && secs[k] != null ? secs[k] : lim, lim); };
   for (const k of unpaid) pts[k] = timed(k);
   for (const x of won) { ok[x.k] = true; pts[x.k] = timed(x.k); }
   return { ...at, ok, pts, given, secs, score: Math.round(pts.reduce((s, v) => s + v, 0) * 10) / 10 };
@@ -377,7 +394,8 @@ async function home() {
       ${marks(mineToday)}
       <div class="actions"><button class="btn" id="mine">Review your answers</button><button class="btn ghost" id="share-today">Share on WhatsApp</button></div>`;
   else hero = `<h1>Ten questions.<br>One attempt.</h1>
-      <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>`;
+      <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>
+      ${mineToday && mineToday.cur >= 0 && flat(mineToday) ? `<p class="fine">${setLeft(mineToday) > 0 ? `Your clock is still running: ${mmss(Math.ceil(setLeft(mineToday)))} left when this page loaded.` : "Your 10 minutes are up. Continue to see your score."}</p>` : ""}`;
 
   // Paisa Vasooli: the current (or next) special, its table and the finished ones
   const spAtt = all.filter(special);
@@ -450,8 +468,9 @@ async function home() {
       ${hero}`)}
     <section class="brief">
       <ul class="rules">
-        <li><b>${SECONDS} s</b> per question</li>
-        <li><b>10 pts</b> if right within 30 s, then 1 less every 5 s</li>
+        ${d >= FLAT_FROM ? `<li><b>${SET_SECS / 60} min</b> for the whole set, spent as you like. The clock keeps running if you leave</li>
+        <li><b>10 pts</b> for every right answer, however long it takes</li>` : `<li><b>${SECONDS} s</b> per question</li>
+        <li><b>10 pts</b> if right within 30 s, then 1 less every 5 s</li>`}
         <li><b>Spelling</b> forgiven, surnames accepted</li>
       </ul>
       <p class="fine">Next set in <b>${untilNext()}</b>, at 9:00 AM.${store.shared ? "" : ` <span class="err">Test mode: scores stay on this device.</span>`}</p>
@@ -703,29 +722,39 @@ async function play(at) {
   const [qs, nm] = await Promise.all([quizQuestions(at), loadNames()]);
   const given = [...at.given], ok = [...at.ok];
   let i = at.cur;
-  // a question that was on screen when the page was closed counts as unanswered
   const pts = at.pts ? [...at.pts] : at.ok.map(x => x ? MAX_PTS : 0), secs = at.secs ? [...at.secs] : Array(at.n).fill(null);
   const lim = at.lim ? [...at.lim] : Array(at.n).fill(SECONDS);
-  if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
+  const isFlat = flat(at);
+  let t0 = at.t0 || (isFlat && i >= 0 ? at.ts : null);
+  // one clock per question: a question that was on screen when the page was closed counts as unanswered.
+  // one clock for the set: it kept running, so the player simply carries on with that question.
+  if (isFlat && i >= 0 && given[i] === null) i--;
+  else if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
   i = i + 1;
   const score = () => Math.round(pts.reduce((s, x) => s + x, 0) * 10) / 10;
 
   const next = async () => {
+    const timeUp = isFlat && t0 && i < at.n && setLeft({ t0 }) <= 0;
+    if (timeUp) for (; i < at.n; i++) { given[i] = ""; ok[i] = false; pts[i] = 0; }
     if (i >= at.n) {
       await store.update(at.id, { given, ok, pts, secs, lim, score: score(), done: true, cur: at.n - 1 });
       if (at.mode === "hosted") return hostedResults(at.hid, true);
-      return review({ ...at, given, ok, pts, secs, lim, score: score(), done: true }, qs);
+      await review({ ...at, given, ok, pts, secs, lim, score: score(), done: true }, qs);
+      if (timeUp) alertBox("Time's up: your 10 minutes are over. Questions you didn't reach count as unanswered.");
+      return;
     }
     const q = qs[i], parts = partsFor(at, q);
-    await store.update(at.id, { cur: i, given, ok, pts, secs, lim, score: score() });
-    const LIM = limitFor(at, q); lim[i] = LIM;
-    const end = Date.now() + LIM * 1000;
+    if (isFlat && !t0) t0 = Date.now();
+    await store.update(at.id, { cur: i, given, ok, pts, secs, lim, score: score(), ...(isFlat ? { t0 } : {}) });
+    const LIM = isFlat ? SET_SECS : limitFor(at, q); lim[i] = LIM;
+    const end = isFlat ? t0 + LIM * 1000 : Date.now() + LIM * 1000;
+    const clock = s => isFlat ? mmss(s) : s;
     $app.innerHTML = `
       <div class="qbar">
         <div class="kicker">${special(at) ? `<span class="sp-k">${SPECIAL}</span>` : ""}${at.mode === "hosted" ? `<span class="sp-k">${esc(hostedTitle(at.hid))}</span>` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
-        <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${LIM}</span></div>
+        <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${clock(Math.max(0, Math.min(LIM, Math.ceil((end - Date.now()) / 1000))))}</span></div>
       </div>
-      <div class="timer" id="tm"><div style="width:100%"></div></div>
+      <div class="timer" id="tm"><div style="width:${Math.max(0, Math.min(100, (end - Date.now()) / (LIM * 10)))}%"></div></div>
       <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (at.mode === "hosted" ? "done" : ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
       <div class="qgrid${q.img.length ? " has-pics" : ""}"><div class="qmain">
       ${cat(q.c)}
@@ -744,29 +773,32 @@ async function play(at) {
       if (doneQ) return; doneQ = true; clearInterval(tick);
       const vals = [...$app.querySelectorAll(".pans")].map(x => x.value.trim());
       given[i] = parts ? (vals.some(Boolean) ? vals.join(" | ") : "") : $ans.value.trim();
-      secs[i] = Math.min(LIM, Math.round((Date.now() - (end - LIM * 1000)) / 100) / 10);
-      if (parts) { const h = partHits(given[i], parts); ok[i] = h.every(Boolean); pts[i] = partPts(secs[i], h, LIM); }
-      else { ok[i] = at.mode === "hosted" ? false : check(given[i], q, nm); pts[i] = ok[i] ? pointsFor(secs[i]) : 0; }
+      const spent = Math.min(LIM, Math.round((Date.now() - (end - LIM * 1000)) / 100) / 10);
+      // on the set's clock, this question took whatever the earlier ones didn't
+      secs[i] = isFlat ? Math.max(0, Math.round((spent - secs.slice(0, i).reduce((x, y) => x + (y || 0), 0)) * 10) / 10) : spent;
+      if (parts) { const h = partHits(given[i], parts); ok[i] = h.every(Boolean); pts[i] = partPts(at, secs[i], h, LIM); }
+      else { ok[i] = at.mode === "hosted" ? false : check(given[i], q, nm); pts[i] = ok[i] ? worthOf(at, secs[i]) : 0; }
       i++;
       next();
     };
     const tick = setInterval(() => {
       const left = Math.max(0, end - Date.now());
       const s = Math.ceil(left / 1000);
-      document.getElementById("secs").textContent = s;
-      document.getElementById("worth").textContent = `${ptsIn(LIM - left / 1000, LIM)} pts`;
+      document.getElementById("secs").textContent = clock(s);
+      document.getElementById("worth").textContent = `${worthOf(at, LIM - left / 1000, LIM)} pts`;
       const tm = document.getElementById("tm");
       tm.firstChild.style.width = (left / (LIM * 10)) + "%";
-      tm.classList.toggle("low", s <= 10);
+      tm.classList.toggle("low", s <= (isFlat ? 60 : 10));
       if (left <= 0) submit();
     }, 250);
     // an Enter or tap meant for the last question can land on this one: ignore an empty submit in its first 3 s
-    const shown = Date.now(), tooSoon = () => Date.now() - shown < 3000 && ![...$app.querySelectorAll(".pans, #ans")].some(x => x.value.trim());
+    // (1 s when the whole set shares a clock, so passing quickly near the end still works)
+    const shown = Date.now(), GUARD = isFlat ? 1000 : 3000, tooSoon = () => Date.now() - shown < GUARD && ![...$app.querySelectorAll(".pans, #ans")].some(x => x.value.trim());
     // Enter in an earlier box moves to the next one
     const boxes = [...$app.querySelectorAll(".pans")];
     boxes.slice(0, -1).forEach((b, j) => b.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); boxes[j + 1].focus(); } }));
     document.getElementById("f").onsubmit = e => { e.preventDefault(); if (!tooSoon()) submit(); };
-    document.getElementById("skip").onclick = () => { if (Date.now() - shown < 3000) return; $app.querySelectorAll(".pans, #ans").forEach(x => x.value = ""); submit(); };
+    document.getElementById("skip").onclick = () => { if (Date.now() - shown < GUARD) return; $app.querySelectorAll(".pans, #ans").forEach(x => x.value = ""); submit(); };
   };
   next();
 }
@@ -807,7 +839,7 @@ function judgeList(appeals, p) {
         <div class="ans">Answer <b>${esc(x.a)}</b></div>
         <div class="actions"><button class="btn ghost" data-rule="rejected" data-id="${esc(x.id)}">Reject</button><button class="btn" data-rule="accepted" data-id="${esc(x.id)}">Accept</button></div>
       </li>`).join("")}</ul>
-      <p class="fine">Accepting gives the points their answer time earned. You can change a decision later from the quiz's answers.</p>
+      <p class="fine">Accepting gives the points the answer would have earned. You can change a decision later from the quiz's answers.</p>
     </section>`;
 }
 
@@ -842,10 +874,10 @@ async function review(at, qs, list) {
       const g = at.given[k];
       const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts) : null, nh = hits ? hits.filter(Boolean).length : 0;
       const verdict = hits && nh && !at.ok[k]
-        ? `<span class="half-t">${nh} of ${parts.length} parts right · ${at.pts[k]} pts${at.secs && at.secs[k] != null ? ` · ${at.secs[k]} s` : ""}</span>`
+        ? `<span class="half-t">${nh} of ${parts.length} parts right · ${at.pts[k]} pts${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : at.ok[k]
-        ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${at.secs[k]} s` : ""}</span>`
-        : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${at.secs[k]} s` : ""}</span>`;
+        ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
+        : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${took(at.secs[k])}` : ""}</span>`;
       return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(g)}</b>` : ""}</span></div>
         <div class="ans">${ansHtml(q)}</div>${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
     }).join("")}</ol>
@@ -1033,7 +1065,7 @@ async function loadAll() {
   const hosted = await loadHosted(all);
   appeals = grantsFor(appeals);
   for (const a of all) if (a.name && isGuest(a.player)) NAMES[a.player] = a.name;
-  return { all: all.map(a => withAppeals(applyParts(gradeHosted(a, hosted, nm)), appeals)), raw: all, weeks, appeals, hosted };
+  return { all: all.map(a => withAppeals(applyParts(applyFlat(gradeHosted(a, hosted, nm))), appeals)), raw: all, weeks, appeals, hosted };
 }
 // ---------- hosted quizzes: anyone in the crew sets one for the others ----------
 // Questions live in Firestore hosted/{id}; the answers sit in hostedKeys/{id}, which the rules only let
@@ -1279,7 +1311,7 @@ function hostForm() {
     <section class="hero">
       <div class="kicker">Host a quiz</div>
       <h1>Set a quiz for the crew</h1>
-      <p class="lede small">Same rules as the daily set: 60 seconds a question, points for speed, spelling forgiven, surnames accepted. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
+      <p class="lede small">60 seconds a question, points for speed, spelling forgiven, surnames accepted. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
     </section>
     <form id="hf" class="hform" autocomplete="off">
       <input class="hin" id="ht" placeholder="Title, e.g. Cricket World Cups" maxlength="60" required>
