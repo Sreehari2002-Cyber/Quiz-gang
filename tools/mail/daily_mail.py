@@ -18,6 +18,7 @@ SITE = "https://sreehari2002-cyber.github.io/Quiz-gang/"
 PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"]
 DAY0 = calendar.timegm((2026, 12, 13, 3, 30, 0))  # 9:00 AM IST on 13 Dec 2026 is day 0 (same as app.js)
 FULL_SECS, MAX_PTS, SECONDS = 30, 10, 60
+FLAT_FROM = 14   # from Sun 27 Dec 2026: 10 minutes for the whole set, 10 points per right answer whatever the time
 
 app = open(os.path.join(ROOT, "app.js"), encoding="utf-8").read()
 cfg = open(os.path.join(ROOT, "config.js"), encoding="utf-8").read()
@@ -63,9 +64,10 @@ def score(at, accepted):
     """Same rule as the site: accepted appeals and hand grants pay the points their time earned."""
     if not at.get("pts"): return (at.get("score") or 0) * MAX_PTS, sum(1 for o in at.get("ok", []) if o)
     ok, pts, secs = list(at["ok"]), list(at["pts"]), at.get("secs") or []
-    t = lambda k: points_for(secs[k] if k < len(secs) and secs[k] is not None else SECONDS)
+    flat = at.get("day", 0) >= FLAT_FROM
+    t = lambda k: MAX_PTS if flat else points_for(secs[k] if k < len(secs) and secs[k] is not None else SECONDS)
     for k in range(len(ok)):
-        if ok[k] and not pts[k]: pts[k] = t(k)
+        if ok[k] and (flat or not pts[k]): pts[k] = t(k)
         if not ok[k] and (at["id"], k) in accepted: ok[k] = True; pts[k] = t(k)
     return sum(pts), sum(1 for o in ok if o)
 
@@ -88,7 +90,7 @@ def main():
     if mode == "live":
         for p, to in emails.items():
             send(to, f"Magellan Day {day + 1} is live: {TOPICS[topic_of(day)]}",
-                 f"Hi {p},\n\nToday's quiz (Day {day + 1}, {date}, {TOPICS[topic_of(day)]}) is live now: 10 questions, 60 seconds each.\n"
+                 f"Hi {p},\n\nToday's quiz (Day {day + 1}, {date}, {TOPICS[topic_of(day)]}) is live now: 10 questions, {"10 minutes for the whole set" if day >= FLAT_FROM else "60 seconds each"}.\n"
                  f"It's open until 9:00 AM tomorrow.\n\nPlay here: {SITE}\n\nMagellan")
         return
     day -= 1  # results are for the quiz that closed at 9:00 AM today
