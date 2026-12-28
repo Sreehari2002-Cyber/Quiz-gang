@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261228c";
-import { check, norm, lev } from "./grade.js?v=20261228c";
+import { openStore } from "./store.js?v=20261228d";
+import { check, norm, lev } from "./grade.js?v=20261228d";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals (except on hosted quizzes, where the host does) and can see and mark everyone's answers
@@ -45,7 +45,25 @@ const NAMES = {};
 const dn = p => NAMES[p] || (isGuest(p) ? p.slice(2) : p);
 const quizLink = hid => `${location.origin}${location.pathname}?q=${encodeURIComponent(hid)}`;
 // the original card text; a closing "Type only ..." line says which part of a multi-part card is asked
-const qtext = t => { const m = String(t).match(/^([\s\S]*?)\n\n(Type (?:only|any|the) [\s\S]*)$/); return m ? `${esc(m[1])}<span class="ask">${esc(m[2])}</span>` : esc(t); };
+// a hosted question can carry bold, italic and underlined parts: fmt = [{ s, e, m }], from offset s to e of the plain text, m some of "biu"
+function rich(t, fmt, from = 0, to = t.length) {
+  const f = (Array.isArray(fmt) ? fmt : []).filter(r => r.e > from && r.s < to);
+  if (!f.length) return esc(t.slice(from, to));
+  const cuts = [...new Set([from, to, ...f.flatMap(r => [Math.max(from, r.s), Math.min(to, r.e)])])].sort((x, y) => x - y);
+  return cuts.slice(1).map((e, k) => {
+    const s = cuts[k], tags = ["b", "i", "u"].filter(m => f.some(r => r.s <= s && r.e >= e && String(r.m).includes(m)));
+    return tags.map(m => `<${m}>`).join("") + esc(t.slice(s, e)) + tags.reverse().map(m => `</${m}>`).join("");
+  }).join("");
+}
+// questions are set in bold; one with its own bold parts is set in regular weight so those parts stand out
+const fmtCls = fmt => Array.isArray(fmt) && fmt.some(r => String(r.m).includes("b")) ? " fmt" : "";
+const qtext = (t, fmt) => {
+  t = String(t);
+  const m = t.match(/^([\s\S]*?)\n\n(Type (?:only|any|the) [\s\S]*)$/);
+  return m ? `${rich(t, fmt, 0, m[1].length)}<span class="ask">${rich(t, fmt, m[1].length + 2)}</span>` : rich(t, fmt);
+};
+// the question as shown while playing
+const qbox = q => `<div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}${fmtCls(q.fmt)}">${qtext(q.q, q.fmt)}</div>`;
 const pics = q => q.img.length ? `<div class="pics">${q.img.map(f => `<img src="${f.startsWith("data:") ? f : "data/img/" + f}" alt="" loading="eager">`).join("")}</div>` : "";
 // only daily quizzes count (the older free-play quizzes are ignored)
 // and only the set that is currently assigned to that day (a reset retires a set for good)
@@ -815,12 +833,14 @@ async function sheet(at) {
   });
   const goTo = k => { const b = byQ[k].find(x => !x.value.trim()) || byQ[k][0]; b.focus({ preventScroll: true }); el(`sq-${k}`).scrollIntoView({ block: "start", behavior: "smooth" }); };
   let asking = false, over = false, saved = JSON.stringify(at.given.map(g => g || "")), wait = null, tick = null;
-  const blanks = () => byQ.map((b, k) => b.every(x => !x.value.trim()) ? k : -1).filter(k => k >= 0);
+  // questions with nothing typed, and questions with any box still empty
+  const empty = k => byQ[k].every(x => !x.value.trim());
+  const blanks = () => byQ.map((b, k) => b.some(x => !x.value.trim()) ? k : -1).filter(k => k >= 0);
   const paint = () => {
-    const none = blanks();
-    byQ.forEach((b, k) => { jumps[k].className = none.includes(k) ? "" : b.some(x => !x.value.trim()) ? "part" : "full"; jumps[k].setAttribute("aria-label", `Question ${k + 1}, ${none.includes(k) ? "blank" : "answered"}`); });
-    el("cnt").innerHTML = `<b>${n - none.length}</b> of ${n} answered`;
-    el("left").innerHTML = !none.length ? "Every question has an answer." : none.length === n ? "Nothing answered yet."
+    const none = blanks(), nil = none.filter(empty).length;
+    byQ.forEach((b, k) => { jumps[k].className = empty(k) ? "" : none.includes(k) ? "part" : "full"; jumps[k].setAttribute("aria-label", `Question ${k + 1}, ${empty(k) ? "blank" : none.includes(k) ? "partly answered" : "answered"}`); });
+    el("cnt").innerHTML = `<b>${n - nil}</b> of ${n} answered`;
+    el("left").innerHTML = !none.length ? "Every question has an answer." : nil === n ? "Nothing answered yet."
       : `Still blank: ${none.map(k => `<button type="button" class="link" data-go="${k}" aria-label="Go to question ${k + 1}">${k + 1}</button>`).join(" ")}`;
     if (asking && !over) ask(false);
   };
@@ -1008,9 +1028,11 @@ const othersLine = (list, skip) => {
 };
 // the asked part in bold; for multi-part cards the card's full answer follows in brackets
 const ansHtml = q => `Answer <b>${esc(q.a)}</b>${q.full ? ` <span class="full">(${esc(q.full)})</span>` : ""}`;
+// the answer line, then the host's explanation if they wrote one
+const ansBlock = q => `<div class="ans">${ansHtml(q)}</div>${q.why ? `<div class="why"><span class="why-t">Explanation</span>${esc(q.why)}</div>` : ""}`;
 const qCard = (q, k, body, cls = "") => `<li class="rev ${cls}">
   <div class="rev-n">${k + 1}</div>
-  <div class="rev-body">${cat(q.c)}<div class="rev-q">${qtext(q.q)}</div>${pics(q)}${body}</div></li>`;
+  <div class="rev-body">${cat(q.c)}<div class="rev-q${fmtCls(q.fmt)}">${qtext(q.q, q.fmt)}</div>${pics(q)}${body}</div></li>`;
 const backBtns = () => {
   document.querySelectorAll(".back").forEach(b => b.onclick = home);
 };
@@ -1046,7 +1068,7 @@ function judgeList(appeals, p) {
   const mineHtml = mine.length ? `<section class="appeals">
       <h2>Your appeals</h2>
       <ul>${mine.map(x => `<li class="judge"><div class="j-who">${esc(x.label || "")}</div>
-        <div class="rev-q">${qtext(x.q)}</div>
+        <div class="rev-q${fmtCls(x.fmt)}">${qtext(x.q, x.fmt)}</div>
         <div class="given"><span class="you">You said <b>${esc(x.given)}</b></span><span class="muted">Answer <b>${esc(x.a)}</b></span></div>
         <div class="appeal ap-${x.status}">${x.status === "open" ? `Waiting for ${esc(judgeName(x.attempt))}` : x.status === "accepted" ? `Accepted by ${esc(x.by)}` : `Rejected by ${esc(x.by)}`}</div></li>`).join("")}</ul>
     </section>` : "";
@@ -1055,7 +1077,7 @@ function judgeList(appeals, p) {
       <h2>Appeals to judge</h2>
       <ul>${open.map(x => `<li class="judge">
         <div class="j-who"><b>${esc(x.name || dn(x.player))}</b>${isGuest(x.player) ? ` <span class="muted">(guest)</span>` : ""} says their answer should count${x.label ? ` <span class="muted">· ${esc(x.label)}</span>` : ""}</div>
-        <div class="rev-q">${qtext(x.q)}</div>
+        <div class="rev-q${fmtCls(x.fmt)}">${qtext(x.q, x.fmt)}</div>
         <div class="given"><span class="miss-t">Said</span><span class="you"><b>${esc(x.given)}</b></span></div>
         <div class="ans">Answer <b>${esc(x.a)}</b></div>
         <div class="actions"><button class="btn ghost" data-rule="rejected" data-id="${esc(x.id)}">Reject</button><button class="btn" data-rule="accepted" data-id="${esc(x.id)}">Accept</button></div>
@@ -1100,7 +1122,7 @@ async function review(at, qs, list) {
         ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${took(at.secs[k])}` : ""}</span>`;
       return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(saidText(g))}</b>` : ""}</span></div>
-        <div class="ans">${ansHtml(q)}</div>${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
+        ${ansBlock(q)}${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
     }).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div>`;
   backBtns();
@@ -1110,7 +1132,7 @@ async function review(at, qs, list) {
     const k = +b.dataset.appeal, q = qs[k];
     b.disabled = true;
     try {
-      await store.appeal({ attempt: at.id, k, player: at.player, ...(isGuest(at.player) ? { name: dn(at.player) } : {}), given: at.given[k], q: q.q, a: q.a, label: atLabel(at) });
+      await store.appeal({ attempt: at.id, k, player: at.player, ...(isGuest(at.player) ? { name: dn(at.player) } : {}), given: at.given[k], q: q.q, ...(q.fmt ? { fmt: q.fmt } : {}), a: q.a, label: atLabel(at) });
       b.parentElement.className = "appeal ap-open"; b.parentElement.textContent = `Appeal sent, waiting for ${judgeName(at.id)}`;
     } catch (e) {
       b.disabled = false;
@@ -1133,7 +1155,7 @@ async function reviewDay(d, list, sp) {
       <p class="lede">${sp && me() === SETTER ? "Your questions, with the crew's scores so far." : "You didn't sail this one, but here's what was asked."}</p>
       ${othersLine(list)}
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`, { cls: "compact" })}
-    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>`)).join("")}</ol>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, ansBlock(q))).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
 }
@@ -1303,7 +1325,7 @@ const HOSTED_FIX = {
 };
 async function loadHosted(attempts = []) {
   const list = await store.hostedList().catch(() => []), p = me();
-  for (const h of list) for (const [k, q] of Object.entries(HOSTED_FIX[h.id] || {})) if (h.qs[k]) h.qs[k] = { ...h.qs[k], q };
+  for (const h of list) for (const [k, q] of Object.entries(HOSTED_FIX[h.id] || {})) if (h.qs[k]) h.qs[k] = { ...h.qs[k], q, fmt: null };
   const finished = h => attempts.some(a => a.mode === "hosted" && a.hid === h.id && a.player === p && a.done);
   await Promise.all(list.map(async h => { h.keys = hostedState(h) === "closed" || h.host === p || finished(h) ? await store.hostedKeys(h.id) : null; }));
   return (hostedCache = list.sort((x, y) => y.open - x.open));
@@ -1346,8 +1368,8 @@ function gradeHosted(a, hosted, nm) {
 async function hostedQuestions(hid) {
   const h = (hostedCache && hostedCache.find(x => x.id === hid)) || (await loadHosted()).find(x => x.id === hid);
   const shown = !!h.keys;
-  return h.qs.map((q, k) => ({ id: `h:${hid}:${k}`, q: q.q, img: q.img ? [q.img] : [], c: `Hosted by ${h.host}`,
-    a: shown ? h.keys.keys[k].a : "", alts: shown ? h.keys.keys[k].alts : [], k: "entity", full: null,
+  return h.qs.map((q, k) => ({ id: `h:${hid}:${k}`, q: q.q, fmt: q.fmt || null, img: q.img ? [q.img] : [], c: `Hosted by ${h.host}`,
+    a: shown ? h.keys.keys[k].a : "", alts: shown ? h.keys.keys[k].alts : [], why: shown ? h.keys.keys[k].why || "" : "", k: "entity", full: null,
     boxes: q.parts || 1, parts: shown ? keyParts(h.keys.keys[k]) : null }));
 }
 // shrink a picture in the browser so a whole quiz fits in one Firestore document (about 40 KB each)
@@ -1453,7 +1475,7 @@ async function hostedResults(hid, justDone = false) {
     const qs = await hostedQuestions(hid);
     $app.innerHTML = `<section class="hero"><div class="kicker">Hosted by ${esc(h.host)}</div><h1>${esc(h.title)}</h1>
       <div class="actions"><button class="btn ghost back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div></section>
-      <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>`)).join("")}</ol>`;
+      <ol class="review">${qs.map((q, k) => qCard(q, k, ansBlock(q))).join("")}</ol>`;
     backBtns();
   };
   if (!guestHid) $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
@@ -1496,7 +1518,7 @@ async function hostAnswers(hid, keepScroll = false) {
       <p class="fine">When a player appeals an answer, Accept and Reject appear beside it here and under Appeals on your home page. You decide, not the Moderator.</p>
       <div class="actions"><button class="btn ghost" id="hback">Back to the quiz</button></div>
     </section>
-    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, `${ansBlock(q)}${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>
     <div class="actions center"><button class="btn" id="hback2">Back to the quiz</button></div>`;
   document.getElementById("hback").onclick = document.getElementById("hback2").onclick = () => hostedResults(h.id);
   wireRules(h.host, () => hostAnswers(hid, true));
@@ -1539,23 +1561,76 @@ function guestPick() {
     }
   };
 }
+// ---------- the question box on the host form: type, select, press B, I or U ----------
+const WHY_MAX = 1500;
+const RT = [["b", "bold", "Bold", "Ctrl+B"], ["i", "italic", "Italic", "Ctrl+I"], ["u", "underline", "Underline", "Ctrl+U"]];
+const rtHtml = label => `<div class="rt">
+    <div class="rt-bar" role="toolbar" aria-label="Text style">${RT.map(([m, cmd, name, key]) => `<button type="button" class="rt-b" data-cmd="${cmd}" aria-pressed="false" aria-label="${name}" title="${name} (${key})"><${m}>${m.toUpperCase()}</${m}></button>`).join("")}<span class="rt-hint">Select words to style them</span></div>
+    <div class="rt-box" data-f="q" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${label}" data-ph="Question"></div>
+  </div>`;
+// the box's plain text and its styled parts, in the shape rich() reads
+function rtRead(box) {
+  const chars = [], tail = () => chars.length && chars[chars.length - 1].c !== "\n";
+  const walk = (node, u) => {
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) {
+        const cs = getComputedStyle(n.parentNode), m = (+cs.fontWeight >= 600 ? "b" : "") + (cs.fontStyle === "italic" ? "i" : "") + (u ? "u" : "");
+        for (const c of n.data.replace(/\u00a0/g, " ").split("")) chars.push({ c, m });
+      } else if (n.nodeName === "BR") chars.push({ c: "\n", m: "" });
+      else if (n.nodeType === 1) {
+        const block = /^(DIV|P|LI)$/.test(n.nodeName);
+        if (block && tail()) chars.push({ c: "\n", m: "" });
+        walk(n, u || getComputedStyle(n).textDecorationLine.includes("underline"));
+        if (block && n.nextSibling && tail()) chars.push({ c: "\n", m: "" });
+      }
+    }
+  };
+  walk(box, false);
+  while (chars.length && /\s/.test(chars[0].c)) chars.shift();
+  while (chars.length && /\s/.test(chars[chars.length - 1].c)) chars.pop();
+  const fmt = [];
+  chars.forEach(({ m }, k) => {
+    const last = fmt[fmt.length - 1];
+    if (m && last && last.e === k && last.m === m) last.e = k + 1; else if (m) fmt.push({ s: k, e: k + 1, m });
+  });
+  return { q: chars.map(x => x.c).join(""), fmt };
+}
+const rtEmpty = box => box.classList.toggle("empty", !box.textContent && box.querySelectorAll("br, div").length < 2);
+function rtWire(rt) {
+  const box = rt.querySelector(".rt-box"), btns = [...rt.querySelectorAll("[data-cmd]")];
+  const sync = () => btns.forEach(b => b.setAttribute("aria-pressed", document.activeElement === box && document.queryCommandState(b.dataset.cmd)));
+  btns.forEach(b => {
+    b.onmousedown = e => e.preventDefault(); // keep the selection in the box
+    b.onclick = () => { if (document.activeElement !== box) box.focus(); document.execCommand("styleWithCSS", false, false); document.execCommand(b.dataset.cmd); sync(); };
+  });
+  box.addEventListener("beforeinput", e => {
+    if (e.inputType === "insertParagraph") { e.preventDefault(); document.execCommand("insertLineBreak"); }
+  });
+  box.addEventListener("paste", e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\r/g, "")); });
+  box.addEventListener("drop", e => e.preventDefault());
+  box.addEventListener("input", () => { rtEmpty(box); sync(); });
+  for (const ev of ["keyup", "mouseup", "focus", "blur"]) box.addEventListener(ev, () => setTimeout(sync));
+  rtEmpty(box);
+}
 function hostForm() {
   header();
   const p = me(), now = Date.now();
   const qrow = k => `<li class="hrow" data-k="${k}">
       <div class="kicker">Question ${k + 1}</div>
-      <textarea class="hin" data-f="q" rows="3" placeholder="Question"></textarea>
-      <input class="hin" data-f="a" placeholder="Answer">
-      <input class="hin" data-f="alts" placeholder="Also accept (optional, commas)">
-      <label class="fine">Picture (optional) <input type="file" accept="image/*" data-f="img"></label>
-      <img class="hprev" hidden alt="">
+      <div class="hcol">${rtHtml(`Question ${k + 1}`)}
+        <label class="fine">Picture (optional) <input type="file" accept="image/*" data-f="img"></label>
+        <img class="hprev" hidden alt=""></div>
+      <div class="hcol"><input class="hin" data-f="a" placeholder="Answer" aria-label="Answer ${k + 1}">
+        <input class="hin" data-f="alts" placeholder="Also accept (optional, commas)" aria-label="Also accept for question ${k + 1}">
+        <div class="hmore"></div><div><button type="button" class="link" data-more>Add another answer</button> <span class="fine hsplit" hidden></span></div>
+        <textarea class="hin" data-f="why" rows="4" maxlength="${WHY_MAX}" placeholder="Explanation (optional). Players see it with the answer after they finish." aria-label="Explanation ${k + 1}"></textarea></div>
     </li>`;
   document.body.dataset.page = "host";
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">Host a quiz</div>
       <h1>Set a quiz for the crew</h1>
-      <p class="lede small">One clock for the whole quiz, 1 minute per question (10 questions = 10 minutes), 10 points for every right answer, spelling forgiven, surnames accepted. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
+      <p class="lede small">Players see every question on one page, with 1 minute per question on one clock (10 questions = 10 minutes). 10 points for every right answer, spelling forgiven, surnames accepted. If a question asks for two or more things, add an answer for each and the points are split. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
     </section>
     <form id="hf" class="hform" autocomplete="off">
       <input class="hin" id="ht" placeholder="Title, e.g. Cricket World Cups" maxlength="60" required>
@@ -1568,7 +1643,28 @@ function hostForm() {
     </form>`;
   backBtns();
   const imgs = new Map();
+  // a question can ask for several things: each extra answer gets its own box when playing and an equal share of the points
+  const MAX_PARTS = 6;
+  const addAnswer = (li, a = "", alts = []) => {
+    const more = li.querySelector(".hmore");
+    if (more.children.length >= MAX_PARTS - 1) return;
+    more.insertAdjacentHTML("beforeend", `<div class="hans"><input class="hin" data-f="a"><button type="button" class="link">Remove</button><input class="hin" data-f="alts" placeholder="Also accept (optional, commas)"></div>`);
+    const d = more.lastElementChild, [x, y] = d.querySelectorAll("input");
+    x.value = a; y.value = alts.join(", ");
+    d.querySelector("button").onclick = () => { d.remove(); answers(li); };
+    answers(li);
+    return x;
+  };
+  const answers = li => {
+    const as = [...li.querySelectorAll('[data-f="a"]')], k = +li.dataset.k + 1, note = li.querySelector(".hsplit");
+    as.forEach((x, j) => { x.placeholder = as.length > 1 ? `Answer ${j + 1}` : "Answer"; x.setAttribute("aria-label", as.length > 1 ? `Question ${k}, answer ${j + 1}` : `Answer ${k}`); });
+    li.querySelector("[data-more]").hidden = as.length >= MAX_PARTS;
+    note.hidden = as.length < 2;
+    note.textContent = `${as.length} boxes, ${Math.round(MAX_PTS / as.length * 10) / 10} points each`;
+  };
   const wire = li => {
+    li.querySelector("[data-more]").onclick = () => addAnswer(li).focus();
+    rtWire(li.querySelector(".rt"));
     const f = li.querySelector('[data-f="img"]'), pv = li.querySelector(".hprev");
     f.onchange = async () => {
       if (!f.files[0]) { imgs.delete(li); pv.hidden = true; return; }
@@ -1576,12 +1672,26 @@ function hostForm() {
       catch (e) { alertBox("Couldn't read that picture."); f.value = ""; }
     };
   };
+  // put a ready-made question into a row (img is a data URL; parts, for several answers, is [{ a, alts }, ...] in place of a and alts)
+  const fillRow = (li, { q = "", fmt = null, a = "", alts = [], parts = null, img = "", why = "" }) => {
+    if (parts && parts.length) ({ a, alts = [] } = parts[0]);
+    li.querySelector(".hmore").innerHTML = ""; answers(li);
+    if (parts) parts.slice(1).forEach(x => addAnswer(li, x.a, x.alts || []));
+    const box = li.querySelector('[data-f="q"]'), pv = li.querySelector(".hprev");
+    box.innerHTML = rich(q, fmt); rtEmpty(box);
+    li.querySelector('[data-f="a"]').value = a;
+    li.querySelector('[data-f="alts"]').value = alts.join(", ");
+    li.querySelector('[data-f="why"]').value = why.slice(0, WHY_MAX);
+    if (img) { imgs.set(li, img); pv.src = img; pv.hidden = false; } else { imgs.delete(li); pv.hidden = true; }
+  };
   $app.querySelectorAll(".hrow").forEach(wire);
-  document.getElementById("hadd").onclick = () => {
+  const addRow = data => {
     const ol = document.getElementById("hqs"), k = ol.children.length;
     if (k >= 30) return;
     ol.insertAdjacentHTML("beforeend", qrow(k)); wire(ol.lastElementChild);
+    if (data) fillRow(ol.lastElementChild, data);
   };
+  document.getElementById("hadd").onclick = () => addRow();
   document.getElementById("hf").onsubmit = async e => {
     e.preventDefault();
     const err = document.getElementById("herr"); err.textContent = "";
@@ -1589,13 +1699,19 @@ function hostForm() {
     const open = new Date(document.getElementById("ho").value).getTime(), close = new Date(document.getElementById("hc").value).getTime();
     const qs = [], keys = [];
     for (const li of $app.querySelectorAll(".hrow")) {
-      const q = li.querySelector('[data-f="q"]').value.trim(), a = li.querySelector('[data-f="a"]').value.trim();
-      if (!q && !a && !imgs.get(li)) continue;
-      if (!q || !a) { err.textContent = `Question ${+li.dataset.k + 1} needs both a question and an answer.`; return; }
-      const alts = [a, ...li.querySelector('[data-f="alts"]').value.split(",").map(x => x.trim()).filter(Boolean)];
-      // a person's surname is enough, as everywhere else
-      const w = a.split(/\s+/); if (w.length >= 2 && w.length <= 4 && w.every(t => /^[A-Z]/.test(t)) && /\b(who|whom|whose)\b/i.test(q)) alts.push(w[w.length - 1]);
-      qs.push({ q, img: imgs.get(li) || "" }); keys.push({ a, alts: [...new Set(alts)], kind: /^\d{3,4}$/.test(a) ? "year" : "entity" });
+      const { q, fmt } = rtRead(li.querySelector('[data-f="q"]')), why = li.querySelector('[data-f="why"]').value.trim(), as = [...li.querySelectorAll('[data-f="a"]')].map(x => x.value.trim());
+      const a = as.join(", ");
+      if (!q && !as.some(Boolean) && !why && !imgs.get(li)) continue;
+      if (!q || !as.every(Boolean)) { err.textContent = as.length > 1 && q ? `Question ${+li.dataset.k + 1} has an empty answer box. Fill it or remove it.` : `Question ${+li.dataset.k + 1} needs both a question and an answer.`; return; }
+      const more = [...li.querySelectorAll('[data-f="alts"]')].map(x => x.value.split(",").map(y => y.trim()).filter(Boolean));
+      const parts = as.map((x, j) => {
+        const alts = [x, ...more[j]];
+        // a person's surname is enough, as everywhere else
+        const w = x.split(/\s+/); if (w.length >= 2 && w.length <= 4 && w.every(t => /^[A-Z]/.test(t)) && /\b(who|whom|whose)\b/i.test(q)) alts.push(w[w.length - 1]);
+        return [...new Set(alts)];
+      });
+      const multi = parts.length > 1, alts = multi ? [a] : parts[0];
+      qs.push({ q, ...(fmt.length ? { fmt } : {}), img: imgs.get(li) || "", ...(multi ? { parts: parts.length } : {}) }); keys.push({ a, alts, ...(multi ? { parts: JSON.stringify(parts) } : {}), kind: /^\d{3,4}$/.test(a) ? "year" : "entity", ...(why ? { why } : {}) });
     }
     if (!title) { err.textContent = "Give the quiz a title."; return; }
     if (qs.length < 3) { err.textContent = "Add at least 3 questions."; return; }
@@ -1695,7 +1811,7 @@ async function modQuiz(quiz) {
       ${list.length ? `<p class="fine">${list.map(a => `${esc(a.player)} <b>${a.done ? total(a) : "playing"}</b>`).join(" · ")}</p>` : `<p class="muted">Nobody has played this one yet.</p>`}
       <div class="actions"><button class="btn ghost back" id="back">Back</button></div>
     </section>
-    <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>
+    <ol class="review">${qs.map((q, k) => qCard(q, k, `${ansBlock(q)}
       ${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>`;
   backBtns();
   $app.querySelectorAll("[data-mark]").forEach(b => b.onclick = async () => {
@@ -1866,9 +1982,9 @@ async function flashcards(all, p) {
       <div class="card">
         <div class="card-src">${esc(atLabel(c.at))} · question ${c.k + 1}</div>
         ${cat(q.c)}
-        <div class="q${q.q.length > 600 ? " xlong" : q.q.length > 220 ? " long" : ""}">${qtext(q.q)}</div>${pics(q)}
+        ${qbox(q)}${pics(q)}
         <div class="card-back" id="back" hidden>
-          <div class="ans">${ansHtml(q)}</div>
+          ${ansBlock(q)}
           <div class="given"><span class="you">${c.at.host ? "From the quiz you hosted" : g ? `In the quiz you said <b>${esc(g)}</b>` : "You passed in the quiz"}</span></div>
         </div>
       </div>
