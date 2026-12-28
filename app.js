@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261228b";
-import { check, norm, lev } from "./grade.js?v=20261228b";
+import { openStore } from "./store.js?v=20261228d";
+import { check, norm, lev } from "./grade.js?v=20261228d";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals (except on hosted quizzes, where the host does) and can see and mark everyone's answers
@@ -123,12 +123,15 @@ const dayIds = d => {
 // points per part: 5 + 5 for two parts. On speed-scored days each part loses points with time in the same ratio.
 const PARTS_FROM = 3;
 let PARTS = {};
-const partsFor = (at, q) => at && at.mode === "daily" && at.day >= PARTS_FROM && q ? PARTS[String(q.id)] || null : null;
-function partHits(given, parts) {
+// Paisa Vasooli rows and hosted questions carry their own parts (hosted: the key has them, so only once the answers are readable).
+const partsFor = (at, q) => !at || !q ? null : at.mode === "daily" ? (at.day >= PARTS_FROM && PARTS[String(q.id)]) || null : q.parts || null;
+// how many answer boxes a question gets (a hosted question says how many before its answers are readable)
+const boxesFor = (at, q) => (partsFor(at, q) || []).length || (at.mode === "hosted" && q.boxes) || 1;
+function partHits(given, parts, one = check) {
   const raw = String(given || "");
   const pieces = raw.split(/\s*(?:\||,|;|\/|&|\n|\band\b)\s*/i).map(x => x.trim()).filter(Boolean);
   const whole = ` ${norm(raw)} `;
-  return parts.map(alts => pieces.some(x => check(x, { alts, k: "entity" }, null))
+  return parts.map(alts => pieces.some(x => one(x, { alts, k: "entity" }, null))
     || alts.some(a => { const n = norm(a); return n.length >= 4 && whole.includes(` ${n} `); }));
 }
 // from Thu 17 Dec (day 4) a multi-part question gets 30 extra seconds; points keep the same time ratio
@@ -181,7 +184,7 @@ const spState = w => Date.now() < SP_OPEN(w.day) ? "soon" : Date.now() < SP_CLOS
 const spCache = new Map();
 async function specialQuestions(week) {
   if (!spCache.has(week)) spCache.set(week, fetch(`data/special/${week}.json`, { cache: "no-cache" }).then(r => r.json())
-    .then(rows => rows.map(([q, a, alts, k, c, d, img], id) => ({ id, q, a, alts, k, c, d, img: img || [] }))));
+    .then(rows => rows.map(([q, a, alts, k, c, d, img, parts], id) => ({ id, q, a, alts, k, c, d, img: img || [], parts: parts || null }))));
   return spCache.get(week);
 }
 const special = a => a.mode === "special";
@@ -441,7 +444,7 @@ async function home() {
       : `<div class="actions"><button class="btn" id="${mine ? "sp-resume" : "sp-go"}">${mine ? `Continue ${SPECIAL}` : `Begin ${SPECIAL}`}</button></div>${clockNote(mine)}`;
     spHero = poster("pv", `<div class="kicker">${dayDate(live.day)} to ${fmtIST(SP_CLOSE(live.day)).split(",")[0]}</div>
       <h1 class="special-t">${SPECIAL}</h1>
-      <p class="lede">${live.title ? esc(live.title) + ". " : ""}${live.n} questions written by the gang. ${live.day >= SP_FLAT_FROM ? `${mins(live.n)} for the whole quiz, 10 points for every right answer. ` : ""}One attempt${st === "open" ? `, closes <b>${fmtIST(SP_CLOSE(live.day))}</b>` : ""}.</p>
+      <p class="lede">${live.title ? esc(live.title) + ". " : ""}${live.n} questions written by the gang. ${live.day >= SP_FLAT_FROM ? `All on one page, ${mins(live.n)} on the clock, 10 points for every right answer. ` : ""}One attempt${st === "open" ? `, closes <b>${fmtIST(SP_CLOSE(live.day))}</b>` : ""}.</p>
       ${btn}
       ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}`);
   }
@@ -491,7 +494,7 @@ async function home() {
       ${hero}`)}
     <section class="brief">
       <ul class="rules">
-        ${d >= FLAT_FROM ? `<li><b>${setSecs(PER_QUIZ) / 60} min</b> for the whole set, spent as you like. The clock keeps running if you leave</li>
+        ${d >= FLAT_FROM ? `<li><b>${setSecs(PER_QUIZ) / 60} min</b> for all ten questions on one page, in any order. The clock keeps running if you leave</li>
         <li><b>10 pts</b> for every right answer, however long it takes</li>` : `<li><b>${SECONDS} s</b> per question</li>
         <li><b>10 pts</b> if right within 30 s, then 1 less every 5 s</li>`}
         <li><b>Spelling</b> forgiven, surnames accepted</li>
@@ -736,44 +739,244 @@ async function leaderboard(tab = "daily") {
   window.scrollTo(0, 0);
 }
 
-async function play(at) {
+// ---------- playing ----------
+const play = at => (flat(at) ? sheet(at) : playTimed(at)).catch(async e => {
+  await home(); alertBox(`Couldn't open the quiz (${e.code || e.message}). Check your connection and try again.`);
+});
+
+// Every question on one page under one clock, answered in any order, with one Submit at the end. Answers are saved as they
+// are typed: on this device at once, online a moment later. When the time runs out, whatever is in the boxes is marked.
+// at.sheet marks an attempt played this way.
+const draftKey = id => `magellan:sheet:${id}`;
+const readDraft = at => { try { const d = JSON.parse(localStorage.getItem(draftKey(at.id))); return d && d.t > (at.saved || 0) && d.given.length === at.n ? d.given : null; } catch (e) { return null; } };
+// "Paris |  | Rome": a dash for each box left blank
+const saidText = g => String(g).split(" | ").length > 1 ? String(g).split(" | ").map(x => x.trim() || "–").join(" | ") : g;
+const isBlank = g => !String(g || "").replace(/\|/g, "").trim();
+// marks a page of answers; hosted answers stay unmarked until their key can be read (gradeHosted)
+function markSheet(at, qs, given, nm) {
+  const ok = Array(at.n).fill(false), pts = Array(at.n).fill(0);
+  if (at.mode !== "hosted") qs.forEach((q, k) => {
+    const parts = partsFor(at, q);
+    if (isBlank(given[k])) return;
+    if (parts) { const h = partHits(given[k], parts); ok[k] = h.every(Boolean); pts[k] = partPts(at, 0, h); }
+    else { ok[k] = check(given[k], q, nm); pts[k] = ok[k] ? MAX_PTS : 0; }
+  });
+  return { given, ok, pts, score: Math.round(pts.reduce((x, y) => x + y, 0) * 10) / 10 };
+}
+// A quiz whose clock ran out with the page closed is finished with the answers saved so far. The player's own is closed
+// for good; other people's only count as finished here (30 s later, as their clock may differ a little).
+async function closeLate(a) {
+  if (a.done || a.cur < 0 || !flat(a)) return a;
+  const mine = a.player === me();
+  if (setLeft(a) > (mine ? -3 : -30)) return a;
+  if (!mine) return { ...a, done: true };
+  try {
+    const draft = readDraft(a);
+    let patch = { done: true, cur: a.n - 1 };
+    if (draft) patch = { ...patch, ...markSheet(a, a.mode === "hosted" ? [] : await quizQuestions(a), draft, await loadNames()) };
+    await store.update(a.id, patch);
+    localStorage.removeItem(draftKey(a.id));
+    return { ...a, ...patch };
+  } catch (e) { return a; }
+}
+// wait for the pictures (4 seconds at most), so the clock doesn't start on a half-loaded page
+const loadPics = qs => Promise.race([new Promise(r => setTimeout(r, 4000)),
+  Promise.all(qs.flatMap(q => q.img).map(f => { const im = new Image(); im.src = f.startsWith("data:") ? f : "data/img/" + f; return im.decode().catch(() => {}); }))]);
+
+async function sheet(at) {
+  loading("Hoisting the sails…");
+  at = await store.attempt(at.id).catch(() => null) || at;
+  const show = (a, qs) => a.mode === "hosted" ? hostedResults(a.hid, true) : review(a, qs);
+  if (at.done) return show(at);
+  const [qs, nm] = await Promise.all([quizQuestions(at), loadNames()]);
+  await loadPics(qs);
+  const n = at.n, start = (at.cur >= 0 && readDraft(at)) || at.given.map(g => g || "");
+  // a quiz begun on the older one-question-at-a-time page keeps the answers already given there
+  const locked = at.locked || (!at.sheet && at.cur >= 0 ? at.given.map((g, k) => g != null ? k : -1).filter(k => k >= 0) : []);
+  const t0 = at.t0 || (at.cur >= 0 ? at.ts : Date.now());
+  const first = { cur: 0, t0, sheet: true, locked };
+  await store.update(at.id, first);
+  at = { ...at, ...first };
+
+  const LIM = setSecs(n), end = t0 + LIM * 1000;
+  document.body.dataset.page = "play"; document.body.dataset.topic = atKey(at);
+  const mixed = new Set(qs.map(q => q.c)).size > 1;   // a label on each question only when they differ
+  const box = (q, k) => {
+    const m = boxesFor(at, q), vals = m > 1 ? start[k].split(" | ") : [start[k]], off = locked.includes(k);
+    return `<div class="boxes">${Array.from({ length: m }, (_, j) => `<input type="text" data-k="${k}" value="${esc(vals[j] || "")}" ${off ? "disabled " : ""}placeholder="${m > 1 ? `Answer ${j + 1}` : "Your answer"}" aria-label="Question ${k + 1}${m > 1 ? `, answer ${j + 1} of ${m}` : ""}" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">`).join("")}</div>
+      ${m > 1 ? `<p class="parts-note">${m} answers, ${Math.round(MAX_PTS / m * 10) / 10} points each, in the order asked.</p>` : ""}${off ? `<p class="parts-note">Already answered.</p>` : ""}`;
+  };
+  $app.innerHTML = `<div class="sheet">
+      <aside class="sheet-bar">
+        <div class="sheet-top"><p class="sheet-n" id="cnt"></p><span class="secs" id="secs" role="timer"></span></div>
+        <div class="timer" id="tm"><div></div></div>
+        <nav class="jump" aria-label="Questions">${qs.map((_, k) => `<button type="button" data-go="${k}">${k + 1}</button>`).join("")}</nav>
+        <p class="sheet-s" id="saved"></p>
+        <p class="sr" id="say" role="status"></p>
+      </aside>
+      <form class="sheet-main" id="f" autocomplete="off">
+        <header class="sheet-h"><div class="kicker">${special(at) ? dayDate(at.day) : at.mode === "hosted" ? "Hosted quiz" : `Day ${at.day + 1} · ${dayDate(at.day)}`}</div>
+          <h1 class="mid">${special(at) ? SPECIAL : at.mode === "hosted" ? esc(hostedTitle(at.hid)) : TOPICS[topicOf(at.day)]}</h1>
+          <p class="fine">Answer in any order. Answers save as you type, and if the time runs out, what you have typed is submitted for you.</p></header>
+        <ol class="sheet-qs">${qs.map((q, k) => `<li class="sq${q.img.length ? " has-pics" : ""}" id="sq-${k}">
+          <div class="rev-n">${k + 1}</div>
+          <div class="sq-body"><div class="sq-text">${mixed ? cat(q.c) : ""}${qbox(q)}</div>${pics(q)}<div class="sq-ans">${box(q, k)}</div></div></li>`).join("")}</ol>
+        <section class="sheet-end"><p id="left" role="status"></p><div class="actions" id="endbtns"><button class="btn" type="button" id="submit">Submit answers</button></div><p class="err" id="serr" role="alert"></p></section>
+      </form></div>`;
+  window.scrollTo(0, 0);
+  const $s = $app.firstElementChild, el = id => $s.querySelector("#" + id);
+  const inputs = [...$s.querySelectorAll(".boxes input")], jumps = [...$s.querySelectorAll("[data-go]")];
+  const byQ = qs.map((_, k) => inputs.filter(x => +x.dataset.k === k));
+  const read = () => byQ.map(b => {
+    const v = b.map(x => b.length > 1 ? x.value.replace(/\|/g, "/").trim() : x.value.trim());
+    return v.some(Boolean) ? v.join(" | ") : "";
+  });
+  const goTo = k => { const b = byQ[k].find(x => !x.value.trim()) || byQ[k][0]; b.focus({ preventScroll: true }); el(`sq-${k}`).scrollIntoView({ block: "start", behavior: "smooth" }); };
+  let asking = false, over = false, saved = JSON.stringify(at.given.map(g => g || "")), wait = null, tick = null;
+  // questions with nothing typed, and questions with any box still empty
+  const open = x => !x.disabled && !x.value.trim();   // an answer locked from the older page is final, even when blank
+  const empty = k => byQ[k].every(open);
+  const blanks = () => byQ.map((b, k) => b.some(open) ? k : -1).filter(k => k >= 0);
+  const paint = () => {
+    const none = blanks(), nil = none.filter(empty).length;
+    byQ.forEach((b, k) => { jumps[k].className = empty(k) ? "" : none.includes(k) ? "part" : "full"; jumps[k].setAttribute("aria-label", `Question ${k + 1}, ${empty(k) ? "blank" : none.includes(k) ? "partly answered" : "answered"}`); });
+    el("cnt").innerHTML = `<b>${n - nil}</b> of ${n} answered`;
+    el("left").innerHTML = !none.length ? "Every question has an answer." : nil === n ? "Nothing answered yet."
+      : `Still blank: ${none.map(k => `<button type="button" class="link" data-go="${k}" aria-label="Go to question ${k + 1}">${k + 1}</button>`).join(" ")}`;
+    if (asking && !over) ask(false);
+  };
+  const ask = on => {
+    const m = blanks().length;
+    asking = on && m > 0;
+    el("endbtns").innerHTML = asking ? `<button class="btn" type="button" id="sure">Submit with ${m} blank</button><button class="btn ghost" type="button" id="keep">Keep answering</button>`
+      : `<button class="btn" type="button" id="submit">Submit answers</button>`;
+    if (asking) el("sure").focus();
+  };
+  // online saves, a moment after the last keystroke; the copy on this device is written at once
+  const save = async () => {
+    clearTimeout(wait);
+    const given = read(), now = JSON.stringify(given);
+    if (over || now === saved) return;
+    saved = now;
+    try { await store.update(at.id, { ...markSheet(at, qs, given, nm), saved: Date.now() }); if (saved === now) { el("saved").textContent = "Answers saved"; el("saved").classList.remove("bad"); } }
+    catch (e) {
+      if (saved === now) saved = "";
+      // finished meanwhile in another tab or on another device
+      const a = e.code === "permission-denied" && await store.attempt(at.id).catch(() => null);
+      if (a && a.done && !over && $s.isConnected) { stop(); return show(a, qs); }
+      el("saved").textContent = "Offline: answers are kept on this device"; el("saved").classList.add("bad");
+    }
+  };
+  const off = new AbortController();
+  const stop = () => { over = true; clearInterval(tick); clearTimeout(wait); off.abort(); };
+  const finish = async timeUp => {
+    const given = read();
+    localStorage.setItem(draftKey(at.id), JSON.stringify({ t: Date.now(), given }));
+    stop(); asking = false;
+    inputs.forEach(x => x.disabled = true);
+    el("endbtns").innerHTML = `<button class="btn" type="button" id="send" disabled>Submitting…</button>`;
+    if (timeUp) el("say").textContent = "Time's up. Submitting your answers.";
+    const spent = Math.round(Math.min(LIM, (Date.now() - t0) / 1000));
+    const patch = { ...markSheet(at, qs, given, nm), saved: Date.now(), secs: Array(n).fill(null), spent, done: true, cur: n - 1 };
+    const send = async () => {
+      let a = { ...at, ...patch };
+      try {
+        // Firestore waits silently when there is no connection, so stop waiting after 12 seconds and say so
+        await Promise.race([store.update(at.id, patch), new Promise((_, no) => setTimeout(() => no(new Error("no connection")), 12000))]);
+      } catch (e) {
+        const b = await Promise.race([store.attempt(at.id).catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]);
+        if (!b || !b.done) {
+          if (!$s.isConnected) return;
+          el("serr").textContent = `Couldn't submit yet (${e.code || e.message}). Your answers are safe on this device. Check your connection, then try again.`;
+          el("endbtns").innerHTML = `<button class="btn" type="button" id="send">Try again</button>`;
+          el("send").onclick = () => { el("send").disabled = true; el("serr").textContent = ""; send(); };
+          $s.querySelector(".sheet-end").scrollIntoView({ block: "center" });
+          return;
+        }
+        a = b;
+      }
+      localStorage.removeItem(draftKey(at.id));
+      if (!$s.isConnected) return;
+      await show(a, qs);
+      window.scrollTo(0, 0);
+      if (timeUp) alertBox(`Time's up: your ${mins(n)} ${n === 1 ? "is" : "are"} over. Everything you had typed was submitted.`);
+    };
+    await send();
+  };
+
+  $s.addEventListener("input", () => {
+    if (over) return;
+    localStorage.setItem(draftKey(at.id), JSON.stringify({ t: Date.now(), given: read() }));
+    el("saved").textContent = "Saving…"; clearTimeout(wait); wait = setTimeout(save, 1500);
+    paint();
+  });
+  // Enter moves to the next box and never submits; after the last one it lands on the Submit button
+  $s.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !e.target.matches(".boxes input")) return;
+    e.preventDefault();
+    if (e.isComposing) return;
+    const nx = inputs.slice(inputs.indexOf(e.target) + 1).find(x => !x.disabled);
+    if (!nx) { e.target.blur(); const b = el("submit"); if (b) b.focus(); return; }
+    nx.dataset.k === e.target.dataset.k ? nx.focus() : (nx.focus({ preventScroll: true }), el(`sq-${nx.dataset.k}`).scrollIntoView({ block: "start", behavior: "smooth" }));
+  });
+  $s.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || over) return;
+    if (b.dataset.go) goTo(+b.dataset.go);
+    else if (b.id === "submit") blanks().length ? ask(true) : finish(false);
+    else if (b.id === "sure") finish(false);
+    else if (b.id === "keep") { ask(false); const none = blanks(); if (none.length) goTo(none[0]); }
+  });
+  el("f").onsubmit = e => e.preventDefault();
+  document.addEventListener("visibilitychange", () => { if (document.hidden) save(); }, { signal: off.signal });
+  let told = null;
+  const beat = () => {
+    if (!$s.isConnected) { save(); stop(); return; }   // left through the header: the clock runs on, closeLate finishes it
+    const left = Math.max(0, end - Date.now()), s = Math.ceil(left / 1000), tm = el("tm");
+    el("secs").textContent = mmss(Math.min(LIM, s));
+    tm.firstElementChild.style.width = Math.min(100, left / (LIM * 10)) + "%";
+    $s.classList.toggle("low", s <= 60);
+    const say = s <= 60 ? "One minute left" : s <= 300 && LIM > 300 ? "Five minutes left" : "";
+    if (say && say !== told) { told = say; el("say").textContent = say; }
+    if (left <= 0) finish(true);
+  };
+  paint();
+  tick = setInterval(beat, 250); beat();
+  save();   // a newer copy from this device goes online
+  // on a phone the keyboard would cover the questions, so only computers start in the first empty box
+  if (!over && matchMedia("(pointer: fine)").matches) { const f = inputs.find(x => !x.disabled && !x.value.trim()); if (f) f.focus({ preventScroll: true }); }
+}
+
+// One question at a time, 60 seconds each: only for quizzes from before the one-clock rule. The last of those is the
+// Paisa Vasooli that closes on Mon 28 Dec 2026 at 10 PM, so this can be deleted after that.
+async function playTimed(at) {
   loading("Hoisting the sails…");
   const [qs, nm] = await Promise.all([quizQuestions(at), loadNames()]);
   const given = [...at.given], ok = [...at.ok];
   let i = at.cur;
   const pts = at.pts ? [...at.pts] : at.ok.map(x => x ? MAX_PTS : 0), secs = at.secs ? [...at.secs] : Array(at.n).fill(null);
   const lim = at.lim ? [...at.lim] : Array(at.n).fill(SECONDS);
-  const isFlat = flat(at);
-  let t0 = at.t0 || (isFlat && i >= 0 ? at.ts : null);
-  // one clock per question: a question that was on screen when the page was closed counts as unanswered.
-  // one clock for the set: it kept running, so the player simply carries on with that question.
-  if (isFlat && i >= 0 && given[i] === null) i--;
-  else if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
+  // a question that was on screen when the page was closed counts as unanswered
+  if (i >= 0 && given[i] === null) { given[i] = ""; ok[i] = false; pts[i] = 0; }
   i = i + 1;
   const score = () => Math.round(pts.reduce((s, x) => s + x, 0) * 10) / 10;
 
   const next = async () => {
-    const timeUp = isFlat && t0 && i < at.n && setLeft({ t0, n: at.n }) <= 0;
-    if (timeUp) for (; i < at.n; i++) { given[i] = ""; ok[i] = false; pts[i] = 0; }
     if (i >= at.n) {
       await store.update(at.id, { given, ok, pts, secs, lim, score: score(), done: true, cur: at.n - 1 });
       if (at.mode === "hosted") await hostedResults(at.hid, true);
       else await review({ ...at, given, ok, pts, secs, lim, score: score(), done: true }, qs);
-      if (timeUp) alertBox(`Time's up: your ${mins(at.n)} ${at.n === 1 ? "is" : "are"} over. Questions you didn't reach count as unanswered.`);
       return;
     }
-    const q = qs[i], parts = partsFor(at, q);
-    if (isFlat && !t0) t0 = Date.now();
-    await store.update(at.id, { cur: i, given, ok, pts, secs, lim, score: score(), ...(isFlat ? { t0 } : {}) });
-    const LIM = isFlat ? setSecs(at.n) : limitFor(at, q); lim[i] = LIM;
-    const end = isFlat ? t0 + LIM * 1000 : Date.now() + LIM * 1000;
-    const clock = s => isFlat ? mmss(s) : s;
+    const q = qs[i], parts = partsFor(at, q), LIM = limitFor(at, q);
+    await store.update(at.id, { cur: i, given, ok, pts, secs, lim, score: score() });
+    lim[i] = LIM;
+    const end = Date.now() + LIM * 1000;
     $app.innerHTML = `
       <div class="qbar">
         <div class="kicker">${special(at) ? `<span class="sp-k">${SPECIAL}</span>` : ""}${at.mode === "hosted" ? `<span class="sp-k">${esc(hostedTitle(at.hid))}</span>` : ""}Question ${i + 1} <span class="of">of ${at.n}</span></div>
-        <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${clock(Math.max(0, Math.min(LIM, Math.ceil((end - Date.now()) / 1000))))}</span></div>
+        <div class="qstat"><span class="worth" id="worth">10 pts</span><span class="secs" id="secs">${LIM}</span></div>
       </div>
-      <div class="timer" id="tm"><div style="width:${Math.max(0, Math.min(100, (end - Date.now()) / (LIM * 10)))}%"></div></div>
+      <div class="timer" id="tm"><div style="width:100%"></div></div>
       <div class="steps">${Array.from({ length: at.n }, (_, k) => `<span class="${k < i ? (at.mode === "hosted" ? "done" : ok[k] ? "hit" : "miss") : k === i ? "now" : ""}"></span>`).join("")}</div>
       <div class="qgrid${q.img.length ? " has-pics" : ""}"><div class="qmain">
       ${cat(q.c)}
@@ -784,7 +987,7 @@ async function play(at) {
           : `<input type="text" id="ans" placeholder="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">`}
         <div class="actions"><button class="btn ghost" type="button" id="skip">Pass</button><button class="btn" type="submit">Enter</button></div>
       </form></div></div>`;
-    document.body.dataset.page = "play"; document.body.dataset.topic = atKey(at);
+    document.body.dataset.page = "play1"; document.body.dataset.topic = atKey(at);
     const $ans = document.getElementById("ans");
     $ans.focus();
     let doneQ = false;
@@ -792,9 +995,7 @@ async function play(at) {
       if (doneQ) return; doneQ = true; clearInterval(tick);
       const vals = [...$app.querySelectorAll(".pans")].map(x => x.value.trim());
       given[i] = parts ? (vals.some(Boolean) ? vals.join(" | ") : "") : $ans.value.trim();
-      const spent = Math.min(LIM, Math.round((Date.now() - (end - LIM * 1000)) / 100) / 10);
-      // on the set's clock, this question took whatever the earlier ones didn't
-      secs[i] = isFlat ? Math.max(0, Math.round((spent - secs.slice(0, i).reduce((x, y) => x + (y || 0), 0)) * 10) / 10) : spent;
+      secs[i] = Math.min(LIM, Math.round((Date.now() - (end - LIM * 1000)) / 100) / 10);
       if (parts) { const h = partHits(given[i], parts); ok[i] = h.every(Boolean); pts[i] = partPts(at, secs[i], h, LIM); }
       else { ok[i] = at.mode === "hosted" ? false : check(given[i], q, nm); pts[i] = ok[i] ? worthOf(at, secs[i]) : 0; }
       i++;
@@ -803,21 +1004,20 @@ async function play(at) {
     const tick = setInterval(() => {
       const left = Math.max(0, end - Date.now());
       const s = Math.ceil(left / 1000);
-      document.getElementById("secs").textContent = clock(s);
+      document.getElementById("secs").textContent = s;
       document.getElementById("worth").textContent = `${worthOf(at, LIM - left / 1000, LIM)} pts`;
       const tm = document.getElementById("tm");
       tm.firstChild.style.width = (left / (LIM * 10)) + "%";
-      tm.classList.toggle("low", s <= (isFlat ? 60 : 10));
+      tm.classList.toggle("low", s <= 10);
       if (left <= 0) submit();
     }, 250);
     // an Enter or tap meant for the last question can land on this one: ignore an empty submit in its first 3 s
-    // (1 s when the whole set shares a clock, so passing quickly near the end still works)
-    const shown = Date.now(), GUARD = isFlat ? 1000 : 3000, tooSoon = () => Date.now() - shown < GUARD && ![...$app.querySelectorAll(".pans, #ans")].some(x => x.value.trim());
+    const shown = Date.now(), tooSoon = () => Date.now() - shown < 3000 && ![...$app.querySelectorAll(".pans, #ans")].some(x => x.value.trim());
     // Enter in an earlier box moves to the next one
     const boxes = [...$app.querySelectorAll(".pans")];
     boxes.slice(0, -1).forEach((b, j) => b.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); boxes[j + 1].focus(); } }));
     document.getElementById("f").onsubmit = e => { e.preventDefault(); if (!tooSoon()) submit(); };
-    document.getElementById("skip").onclick = () => { if (Date.now() - shown < GUARD) return; $app.querySelectorAll(".pans, #ans").forEach(x => x.value = ""); submit(); };
+    document.getElementById("skip").onclick = () => { if (Date.now() - shown < 3000) return; $app.querySelectorAll(".pans, #ans").forEach(x => x.value = ""); submit(); };
   };
   next();
 }
@@ -910,19 +1110,19 @@ async function review(at, qs, list) {
   document.body.dataset.topic = atKey(at);
   $app.innerHTML = `
     ${poster(atKey(at), `<div class="kicker">${atLabel(at)} · ${esc(dn(at.player))}</div>
-      <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right</span></div>
+      <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right${at.spent ? ` · finished in ${took(at.spent)}` : ""}</span></div>
       ${marks(at)}
       ${othersLine(list, at)}
       <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>`, { art: at.mode !== "hosted", cls: "compact" })}
     <ol class="review">${qs.map((q, k) => {
       const g = at.given[k];
-      const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts) : null, nh = hits ? hits.filter(Boolean).length : 0;
+      const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts, at.mode === "hosted" ? checkLoose : check) : null, nh = hits ? hits.filter(Boolean).length : 0;
       const verdict = hits && nh && !at.ok[k]
         ? `<span class="half-t">${nh} of ${parts.length} parts right · ${at.pts[k]} pts${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : at.ok[k]
         ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${took(at.secs[k])}` : ""}</span>`;
-      return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(g)}</b>` : ""}</span></div>
+      return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(saidText(g))}</b>` : ""}</span></div>
         ${ansBlock(q)}${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
     }).join("")}</ol>
     <div class="actions center"><button class="btn back" id="back2">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div>`;
@@ -1021,7 +1221,7 @@ async function statsPage(p) {
   const d = today();
   const mine = all.filter(a => daily(a) && a.player === p && a.cur >= 0 && (a.done || a.day < d)).sort((x, y) => x.day - y.day);
   const qsBy = new Map(await Promise.all(mine.map(async a => [a.day, await dayQuestions(a.day)])));
-  let right = 0, answered = 0, secsSum = 0, fast = null;
+  let right = 0, answered = 0, secsSum = 0, timed = 0, fast = null;
   const cats = { history: [0, 0], geography: [0, 0] };
   for (const a of mine) {
     const qs = qsBy.get(a.day);
@@ -1033,7 +1233,7 @@ async function statsPage(p) {
       if (a.ok[k]) {
         right++; if (c) c[0]++;
         const s = a.secs && a.secs[k];
-        if (s != null) { secsSum += s; if (!fast || s < fast.s) fast = { s, q: qs[k] }; }
+        if (s != null) { secsSum += s; timed++; if (!fast || s < fast.s) fast = { s, q: qs[k] }; }
       }
     }
   }
@@ -1067,7 +1267,7 @@ async function statsPage(p) {
         ${tile(pts, "points")}
         ${tile(Math.round(pts / mine.length), "points per set")}
         ${tile(pct(right, answered), "answers right")}
-        ${tile(answered && right ? (secsSum / right).toFixed(1) + " s" : "–", "average time when right")}
+        ${tile(timed ? (secsSum / timed).toFixed(1) + " s" : "–", "average time when right, in sets timed per question")}
         ${tile(`${dRow.u}D`, "distinctive answers")}
         ${tile(streak(all, p), "day streak now")}
         ${tile(bestStreak(all, p), "longest streak")}
@@ -1106,6 +1306,7 @@ async function statsPage(p) {
 // ---------- moderator ----------
 async function loadAll() {
   let [all, weeks, appeals, nm] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => []), loadNames()]);
+  all = await Promise.all(all.map(closeLate));
   const hosted = await loadHosted(all);
   appeals = grantsFor(appeals);
   for (const a of all) if (a.name && isGuest(a.player)) NAMES[a.player] = a.name;
@@ -1150,20 +1351,27 @@ function checkLoose(given, item) {
   }
   return false;
 }
-const keyItem = (h, k) => { const x = h.keys.keys[k]; return { a: x.a, alts: x.alts, k: x.kind || "entity" }; };
+// a question with several answers: the public question says how many (parts: 2), its key lists the spellings of each one as
+// JSON text ('[["Paris"],["France"]]', since Firestore can't hold a list of lists). Each is worth an equal share of the points.
+const keyParts = x => { try { return x.parts ? JSON.parse(x.parts) : null; } catch (e) { return null; } };
+const keyItem = (h, k) => { const x = h.keys.keys[k]; return { a: x.a, alts: x.alts, k: x.kind || "entity", parts: keyParts(x) }; };
 function gradeHosted(a, hosted, nm) {
   if (a.mode !== "hosted") return a;
   const h = hosted.find(x => x.id === a.hid);
   if (!h || !h.keys) return { ...a, pending: true };
-  const ok = a.given.map((g, k) => !!g && checkLoose(g, keyItem(h, k)));
-  const pts = ok.map((o, k) => o ? worthOf(a, a.secs && a.secs[k] != null ? a.secs[k] : SECONDS) : 0);
-  return { ...a, ok, pts, score: pts.reduce((x, y) => x + y, 0) };
+  const items = a.given.map((_, k) => keyItem(h, k));
+  const hits = a.given.map((g, k) => g && items[k].parts ? partHits(g, items[k].parts, checkLoose) : null);
+  const ok = a.given.map((g, k) => hits[k] ? hits[k].every(Boolean) : !!g && checkLoose(g, items[k]));
+  const secs = k => a.secs && a.secs[k] != null ? a.secs[k] : SECONDS;
+  const pts = ok.map((o, k) => hits[k] ? partPts(a, secs(k), hits[k]) : o ? worthOf(a, secs(k)) : 0);
+  return { ...a, ok, pts, score: Math.round(pts.reduce((x, y) => x + y, 0) * 10) / 10 };
 }
 async function hostedQuestions(hid) {
   const h = (hostedCache && hostedCache.find(x => x.id === hid)) || (await loadHosted()).find(x => x.id === hid);
   const shown = !!h.keys;
   return h.qs.map((q, k) => ({ id: `h:${hid}:${k}`, q: q.q, fmt: q.fmt || null, img: q.img ? [q.img] : [], c: `Hosted by ${h.host}`,
-    a: shown ? h.keys.keys[k].a : "", alts: shown ? h.keys.keys[k].alts : [], why: shown ? h.keys.keys[k].why || "" : "", k: "entity", full: null }));
+    a: shown ? h.keys.keys[k].a : "", alts: shown ? h.keys.keys[k].alts : [], why: shown ? h.keys.keys[k].why || "" : "", k: "entity", full: null,
+    boxes: q.parts || 1, parts: shown ? keyParts(h.keys.keys[k]) : null }));
 }
 // shrink a picture in the browser so a whole quiz fits in one Firestore document (about 40 KB each)
 async function shrink(file) {
@@ -1236,7 +1444,7 @@ async function hostedResults(hid, justDone = false) {
     <section class="hero">
       <div class="kicker">Hosted by ${esc(h.host)} · ${h.qs.length} questions · ${st === "soon" ? `opens ${fmtAt(h.open)}` : closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
       <h1>${esc(h.title)}</h1>
-      ${canPlay && !mineRaw ? `<p class="lede">${mins(h.qs.length)} for the whole quiz, spent as you like; the clock keeps running if you leave. Every right answer earns 10 points. Type your answer: spelling slips are fine, and a surname is enough for a person. One try.</p>` : ""}
+      ${canPlay && !mineRaw ? `<p class="lede">All the questions are on one page. You have ${mins(h.qs.length)}, answer in any order, and submit once at the end. The clock keeps running if you leave, and whatever you have typed is saved when it runs out. Every right answer earns 10 points. Spelling slips are fine, and a surname is enough for a person.</p>` : ""}
       ${canPlay ? clockNote(mineRaw) : ""}
       ${st === "soon" ? `<p class="lede">It opens ${fmtAt(h.open)}. Come back then.</p>` : ""}
       <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn" id="hans">Everyone's answers</button><button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
@@ -1290,7 +1498,7 @@ async function hostAnswers(hid, keepScroll = false) {
     const g = a.given[k], answered = a.done || k < a.cur;
     const x = answered && a.done ? appeals.find(x => x.attempt === a.id && x.k === k) : null;
     const btn = (rule, text, cls) => `<button class="${cls}" data-rule="${rule}" data-id="${esc(x.id)}">${text}</button>`;
-    let tag = !answered ? `<span class="muted">not answered yet</span>`
+    let tag = !answered ? `<span class="muted">${a.sheet ? "still playing" : "not answered yet"}</span>`
       : a.ok[k] ? `<span class="hit-t">Right · ${a.pts[k]} pts${a.secs && a.secs[k] != null ? ` · ${a.secs[k]} s` : ""}</span>`
       : `<span class="miss-t">${g ? "Wrong" : "No answer"}</span>`;
     let acts = "";
@@ -1415,6 +1623,7 @@ function hostForm() {
         <img class="hprev" hidden alt=""></div>
       <div class="hcol"><input class="hin" data-f="a" placeholder="Answer" aria-label="Answer ${k + 1}">
         <input class="hin" data-f="alts" placeholder="Also accept (optional, commas)" aria-label="Also accept for question ${k + 1}">
+        <div class="hmore"></div><div><button type="button" class="link" data-more>Add another answer</button> <span class="fine hsplit" hidden></span></div>
         <textarea class="hin" data-f="why" rows="4" maxlength="${WHY_MAX}" placeholder="Explanation (optional). Players see it with the answer after they finish." aria-label="Explanation ${k + 1}"></textarea></div>
     </li>`;
   document.body.dataset.page = "host";
@@ -1422,7 +1631,7 @@ function hostForm() {
     <section class="hero">
       <div class="kicker">Host a quiz</div>
       <h1>Set a quiz for the crew</h1>
-      <p class="lede small">One clock for the whole quiz, 1 minute per question (10 questions = 10 minutes), 10 points for every right answer, spelling forgiven, surnames accepted. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
+      <p class="lede small">Players see every question on one page, with 1 minute per question on one clock (10 questions = 10 minutes). 10 points for every right answer, spelling forgiven, surnames accepted. If a question asks for two or more things, add an answer for each and the points are split. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
     </section>
     <form id="hf" class="hform" autocomplete="off">
       <input class="hin" id="ht" placeholder="Title, e.g. Cricket World Cups" maxlength="60" required>
@@ -1435,7 +1644,27 @@ function hostForm() {
     </form>`;
   backBtns();
   const imgs = new Map();
+  // a question can ask for several things: each extra answer gets its own box when playing and an equal share of the points
+  const MAX_PARTS = 6;
+  const addAnswer = (li, a = "", alts = []) => {
+    const more = li.querySelector(".hmore");
+    if (more.children.length >= MAX_PARTS - 1) return;
+    more.insertAdjacentHTML("beforeend", `<div class="hans"><input class="hin" data-f="a"><button type="button" class="link">Remove</button><input class="hin" data-f="alts" placeholder="Also accept (optional, commas)"></div>`);
+    const d = more.lastElementChild, [x, y] = d.querySelectorAll("input");
+    x.value = a; y.value = alts.join(", ");
+    d.querySelector("button").onclick = () => { d.remove(); answers(li); };
+    answers(li);
+    return x;
+  };
+  const answers = li => {
+    const as = [...li.querySelectorAll('[data-f="a"]')], k = +li.dataset.k + 1, note = li.querySelector(".hsplit");
+    as.forEach((x, j) => { x.placeholder = as.length > 1 ? `Answer ${j + 1}` : "Answer"; x.setAttribute("aria-label", as.length > 1 ? `Question ${k}, answer ${j + 1}` : `Answer ${k}`); });
+    li.querySelector("[data-more]").hidden = as.length >= MAX_PARTS;
+    note.hidden = as.length < 2;
+    note.textContent = `${as.length} boxes, ${Math.round(MAX_PTS / as.length * 10) / 10} points each`;
+  };
   const wire = li => {
+    li.querySelector("[data-more]").onclick = () => addAnswer(li).focus();
     rtWire(li.querySelector(".rt"));
     const f = li.querySelector('[data-f="img"]'), pv = li.querySelector(".hprev");
     f.onchange = async () => {
@@ -1444,8 +1673,11 @@ function hostForm() {
       catch (e) { alertBox("Couldn't read that picture."); f.value = ""; }
     };
   };
-  // put a ready-made question into a row (img is a data URL)
-  const fillRow = (li, { q = "", fmt = null, a = "", alts = [], img = "", why = "" }) => {
+  // put a ready-made question into a row (img is a data URL; parts, for several answers, is [{ a, alts }, ...] in place of a and alts)
+  const fillRow = (li, { q = "", fmt = null, a = "", alts = [], parts = null, img = "", why = "" }) => {
+    if (parts && parts.length) ({ a, alts = [] } = parts[0]);
+    li.querySelector(".hmore").innerHTML = ""; answers(li);
+    if (parts) parts.slice(1).forEach(x => addAnswer(li, x.a, x.alts || []));
     const box = li.querySelector('[data-f="q"]'), pv = li.querySelector(".hprev");
     box.innerHTML = rich(q, fmt); rtEmpty(box);
     li.querySelector('[data-f="a"]').value = a;
@@ -1468,13 +1700,19 @@ function hostForm() {
     const open = new Date(document.getElementById("ho").value).getTime(), close = new Date(document.getElementById("hc").value).getTime();
     const qs = [], keys = [];
     for (const li of $app.querySelectorAll(".hrow")) {
-      const { q, fmt } = rtRead(li.querySelector('[data-f="q"]')), why = li.querySelector('[data-f="why"]').value.trim(), a = li.querySelector('[data-f="a"]').value.trim();
-      if (!q && !a && !why && !imgs.get(li)) continue;
-      if (!q || !a) { err.textContent = `Question ${+li.dataset.k + 1} needs both a question and an answer.`; return; }
-      const alts = [a, ...li.querySelector('[data-f="alts"]').value.split(",").map(x => x.trim()).filter(Boolean)];
-      // a person's surname is enough, as everywhere else
-      const w = a.split(/\s+/); if (w.length >= 2 && w.length <= 4 && w.every(t => /^[A-Z]/.test(t)) && /\b(who|whom|whose)\b/i.test(q)) alts.push(w[w.length - 1]);
-      qs.push({ q, ...(fmt.length ? { fmt } : {}), img: imgs.get(li) || "" }); keys.push({ a, alts: [...new Set(alts)], kind: /^\d{3,4}$/.test(a) ? "year" : "entity", ...(why ? { why } : {}) });
+      const { q, fmt } = rtRead(li.querySelector('[data-f="q"]')), why = li.querySelector('[data-f="why"]').value.trim(), as = [...li.querySelectorAll('[data-f="a"]')].map(x => x.value.trim());
+      const a = as.join(", ");
+      if (!q && !as.some(Boolean) && !why && !imgs.get(li)) continue;
+      if (!q || !as.every(Boolean)) { err.textContent = as.length > 1 && q ? `Question ${+li.dataset.k + 1} has an empty answer box. Fill it or remove it.` : `Question ${+li.dataset.k + 1} needs both a question and an answer.`; return; }
+      const more = [...li.querySelectorAll('[data-f="alts"]')].map(x => x.value.split(",").map(y => y.trim()).filter(Boolean));
+      const parts = as.map((x, j) => {
+        const alts = [x, ...more[j]];
+        // a person's surname is enough, as everywhere else
+        const w = x.split(/\s+/); if (w.length >= 2 && w.length <= 4 && w.every(t => /^[A-Z]/.test(t)) && /\b(who|whom|whose)\b/i.test(q)) alts.push(w[w.length - 1]);
+        return [...new Set(alts)];
+      });
+      const multi = parts.length > 1, alts = multi ? [a] : parts[0];
+      qs.push({ q, ...(fmt.length ? { fmt } : {}), img: imgs.get(li) || "", ...(multi ? { parts: parts.length } : {}) }); keys.push({ a, alts, ...(multi ? { parts: JSON.stringify(parts) } : {}), kind: /^\d{3,4}$/.test(a) ? "year" : "entity", ...(why ? { why } : {}) });
     }
     if (!title) { err.textContent = "Give the quiz a title."; return; }
     if (qs.length < 3) { err.textContent = "Add at least 3 questions."; return; }
@@ -1557,7 +1795,7 @@ async function modQuiz(quiz) {
   const ruling = (a, k) => appeals.find(x => x.attempt === a.id && x.k === k);
   const row = (a, k) => {
     const g = a.given[k], answered = a.done || k < a.cur, x = ruling(a, k), was = rawOf(a.id).ok[k];
-    let tag = !answered ? `<span class="muted">not answered yet</span>`
+    let tag = !answered ? `<span class="muted">${a.sheet ? "still playing" : "not answered yet"}</span>`
       : a.ok[k] ? `<span class="hit-t">Right · ${a.pts ? a.pts[k] : MAX_PTS} pts</span>` : `<span class="miss-t">${g ? "Wrong" : "No answer"}</span>`;
     if (x && x.status === "open") tag += ` <span class="ap-open">· appealed</span>`;
     if (x && x.status === "accepted" && !was) tag += ` <span class="muted">· marked right by ${esc(x.by)}</span>`;
