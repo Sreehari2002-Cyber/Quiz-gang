@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261228f";
-import { check, norm, lev } from "./grade.js?v=20261228f";
+import { openStore } from "./store.js?v=20261228g";
+import { check, norm, lev } from "./grade.js?v=20261228g";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals (except on hosted quizzes, where the host does) and can see and mark everyone's answers
@@ -503,6 +503,7 @@ async function home() {
       </ul>
       <p class="fine">Next set in <b>${untilNext()}</b>, at 9:00 AM.${store.shared ? "" : ` <span class="err">Test mode: scores stay on this device.</span>`}</p>
     </section>
+    <section class="install remind" id="remind" hidden></section>
     ${weekStrip}
     ${installBox()}
     </div>
@@ -576,6 +577,7 @@ async function home() {
   if (sh) sh.onclick = () => shareResult(mineToday);
   $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
   wireInstall();
+  remindBox(p);
   $app.querySelectorAll("[data-day]").forEach(b => b.onclick = () => {
     const k = +b.dataset.day, list = byDay.get(k) || [];
     const mine = list.find(a => a.player === p);
@@ -1226,6 +1228,70 @@ function wireInstall() {
   if (b) b.onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; home(); };
 }
 
+// ---------- reminders: a notification two hours before a quiz closes ----------
+// The browser gives each device an address for notifications; it is saved with the player's name in push/{id}, and
+// tools/reminders/Code.gs (Google Apps Script, every 5 minutes) sends to whoever hasn't played. This device remembers
+// who turned them on, so signing in as someone else for a moment doesn't move their reminders.
+const REMIND = "magellan:remind";   // { p: player, id }
+const reminding = () => { try { return JSON.parse(localStorage.getItem(REMIND)); } catch (e) { return null; } };
+const canPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function subscribePush(p, key) {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  // a subscription made with an older key can't be used any more
+  if (sub && b64url(sub.options.applicationServerKey) !== key) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64url(key) });
+  const id = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint)));
+  const was = reminding();
+  if (!was || was.p !== p || was.id !== id) {
+    await store.savePush(id, { player: p, endpoint: sub.endpoint, p256dh: b64url(sub.getKey("p256dh")), auth: b64url(sub.getKey("auth")), ts: Date.now() });
+    localStorage.setItem(REMIND, JSON.stringify({ p, id }));
+  }
+  return reg;
+}
+async function remindBox(p, msg = "") {
+  const key = await store.pushKey().catch(() => null), $b = document.getElementById("remind");
+  if (!$b || !key) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /macintosh/i.test(navigator.userAgent));
+  const was = reminding();
+  let on = !!was && was.p === p && canPush() && Notification.permission === "granted";
+  // the browser may have changed this device's address since last time
+  if (on) await subscribePush(p, key).catch(() => { on = false; });
+  let body;
+  if (on) body = `<p class="fine">On for ${esc(p)} on this device. You get a notification two hours before a quiz closes, if you haven't played it.</p>
+      <div class="actions"><button class="btn ghost" id="remind-off">Turn off</button></div>`;
+  else if (!canPush()) body = `<p class="fine">${ios && !standalone() ? "To get a notification two hours before a quiz closes, first add Magellan to your Home Screen: tap Share in Safari, then <b>Add to Home Screen</b>. Open it from there and turn reminders on."
+      : "This browser can't show notifications. Open Magellan in Chrome to get one two hours before a quiz closes."}</p>`;
+  else if (Notification.permission === "denied") body = `<p class="fine">Notifications from Magellan are blocked on this device. Allow them in your ${ios ? "phone's" : "browser's"} settings for this site, then open this page again.</p>`;
+  else body = `<p class="fine">Get a notification on this device two hours before a quiz closes, if you haven't played it. Turn it on once on your phone and once on your computer.${was && was.p !== p && canPush() ? ` This device reminds ${esc(was.p)} now.` : ""}</p>
+      <div class="actions"><button class="btn" id="remind-on">Turn on reminders</button></div>`;
+  $b.innerHTML = `<h2>Quiz reminders</h2>${body}${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ""}`;
+  $b.hidden = false;
+  const bon = document.getElementById("remind-on"), off = document.getElementById("remind-off");
+  if (bon) bon.onclick = async () => {
+    bon.disabled = true;
+    try {
+      const ans = await Notification.requestPermission();   // iPhones only ask straight from a tap
+      if (ans !== "granted") return remindBox(p, ans === "denied" ? "" : "Reminders need your permission. Tap the button again and choose Allow.");
+      const reg = await subscribePush(p, key);
+      reg.showNotification("Reminders are on", { body: `${p}, you'll hear from Magellan two hours before a quiz closes.`, icon: "icons/icon-192.png", badge: "icons/badge.png", tag: "on" }).catch(() => {});
+      remindBox(p);
+    } catch (e) { remindBox(p, `Couldn't turn reminders on (${e.code || e.message}). Check your connection and try again.`); }
+  };
+  if (off) off.onclick = async () => {
+    off.disabled = true;
+    try {
+      await store.dropPush(reminding().id);
+      localStorage.removeItem(REMIND);
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (sub) await sub.unsubscribe();
+      remindBox(p);
+    } catch (e) { remindBox(p, `Couldn't turn reminders off (${e.code || e.message}). Check your connection and try again.`); }
+  };
+}
+
 // ---------- personal stats ----------
 async function statsPage(p) {
   header();
@@ -1805,7 +1871,7 @@ function wireUpload({ addRow, need, setPic, imgs, renumber, written }) {
     const my = ++turn; let quiz;
     btn.disabled = true; busy(`Opening ${file.name}`, 0.02);
     try {
-      lib = lib || await import("./import.js?v=20261228f");
+      lib = lib || await import("./import.js?v=20261228g");
       quiz = await lib.readQuizFile(file, (text, part) => { if (my === turn) busy(text, part); });
     } catch (e) {
       if (my === turn) show(`<span>${esc(lib && e instanceof lib.QuizFileError ? e.message : `Couldn't read this file (${e.message}). Save it again and retry, or try a PDF of it.`)}</span>`, "bad");
@@ -2346,6 +2412,10 @@ async function game(g) {
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// a tapped reminder opens the site on that quiz's section
+const goPane = new URLSearchParams(location.search).get("go");
+if (goPane) { sessionStorage.setItem("magellan:pane", goPane); history.replaceState(null, "", location.pathname); }
 
 (async function main() {
   try {
