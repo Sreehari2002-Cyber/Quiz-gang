@@ -5,6 +5,8 @@ unlocks, the same for everyone, with one try each (typed answers, 10 minutes for
 reviewed with their answers whether you played them or not. Points: 10 for every
 right answer, however long it took (sets before 27 Dec 2026 had 60 seconds a question and points for speed).
 
+- **Timing**: every quiz has one clock for the whole quiz, 1 minute per question, and 10 points per right answer
+  (Paisa Vasooli from 3 Jan 2027, hosted quizzes from 28 Dec 2026; earlier ones had points for speed).
 - **Paisa Vasooli**: the Sunday special, with the gang's own questions (`data/special/`). Opens Sunday 9:00 AM,
   closes Monday 10:00 PM, and has its own leaderboard.
 - **Leaderboards** rank by total points. **D** (distinctive answers) counts questions only one player got right.
