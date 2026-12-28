@@ -834,8 +834,9 @@ async function sheet(at) {
   const goTo = k => { const b = byQ[k].find(x => !x.value.trim()) || byQ[k][0]; b.focus({ preventScroll: true }); el(`sq-${k}`).scrollIntoView({ block: "start", behavior: "smooth" }); };
   let asking = false, over = false, saved = JSON.stringify(at.given.map(g => g || "")), wait = null, tick = null;
   // questions with nothing typed, and questions with any box still empty
-  const empty = k => byQ[k].every(x => !x.value.trim());
-  const blanks = () => byQ.map((b, k) => b.some(x => !x.value.trim()) ? k : -1).filter(k => k >= 0);
+  const open = x => !x.disabled && !x.value.trim();   // an answer locked from the older page is final, even when blank
+  const empty = k => byQ[k].every(open);
+  const blanks = () => byQ.map((b, k) => b.some(open) ? k : -1).filter(k => k >= 0);
   const paint = () => {
     const none = blanks(), nil = none.filter(empty).length;
     byQ.forEach((b, k) => { jumps[k].className = empty(k) ? "" : none.includes(k) ? "part" : "full"; jumps[k].setAttribute("aria-label", `Question ${k + 1}, ${empty(k) ? "blank" : none.includes(k) ? "partly answered" : "answered"}`); });
