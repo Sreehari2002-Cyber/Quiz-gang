@@ -8,6 +8,7 @@
  *
  *   setUp      switch reminders on (safe to run again)
  *   sendTest   send a test notification to Sreehari's devices
+ *   whoIsOn    list how many devices each player has reminders on for
  *   checkNow   what the timer runs every 5 minutes
  */
 function setUp() {
@@ -26,6 +27,11 @@ function sendTest() {
   const devices = devices_().filter(d => d.player === 'Sreehari');
   if (!devices.length) { console.log('Sreehari has not turned reminders on yet. Do that on the site first.'); return; }
   devices.forEach(d => console.log('Push service answered ' + push_(d, { title: 'Magellan reminders work', body: 'This is a test. The real ones come two hours before a quiz closes.', tag: 'test', go: 'daily' }, 3600)));
+}
+
+function whoIsOn() {
+  const devices = devices_();
+  PLAYERS.forEach(p => console.log(p + ': ' + (devices.filter(d => d.player === p).length || 'no') + ' device(s)'));
 }
 
 function checkNow() {
