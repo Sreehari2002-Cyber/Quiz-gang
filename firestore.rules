@@ -44,6 +44,21 @@ service cloud.firestore {
       allow read, write: if isPlayer(player) && signedInAs(player);
       allow read: if signedInAs('Moderator');
     }
+    // closing-soon reminders: push/{id} is one browser that takes notifications, and the player who turned them on there.
+    // Only the reminder script's own account (tools/reminders/Code.gs) can read these; reminders/ holds its public key.
+    match /push/{id} {
+      allow create, update: if isPlayer(request.resource.data.player) && signedInAs(request.resource.data.player)
+        && request.resource.data.keys().hasOnly(['player', 'endpoint', 'p256dh', 'auth', 'ts'])
+        && request.resource.data.endpoint.matches('https://.+') && request.resource.data.endpoint.size() < 1500
+        && request.resource.data.p256dh is string && request.resource.data.p256dh.size() < 200
+        && request.resource.data.auth is string && request.resource.data.auth.size() < 100;
+      allow delete: if signedInAs(resource.data.player) || signedInAs('reminders');
+      allow read: if signedInAs('reminders');
+    }
+    match /reminders/{id} {
+      allow read: if true;
+      allow write: if signedInAs('reminders');
+    }
     // practice game scores: each player writes their own; the Moderator can read everyone's
     match /play/{player} {
       allow read, write: if isPlayer(player) && signedInAs(player);

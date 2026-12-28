@@ -66,6 +66,10 @@ function localStore() {
     async saveCards(player, st) {},
     async getPlay(player) { return get("play:" + player, null); },
     async savePlay(player, g) { put("play:" + player, g); },
+    // closing-soon reminders (nothing sends them in test mode)
+    async pushKey() { return localStorage.getItem(K + "pushkey"); },
+    async savePush(id, rec) { const all = get("push", {}); all[id] = rec; put("push", all); },
+    async dropPush(id) { const all = get("push", {}); delete all[id]; put("push", all); },
     async attempts() { return get("attempts", []); },
     async attempt(id) { return get("attempts", []).find(a => a.id === id) || null; },
     async appeals() { return get("appeals", []); },
@@ -192,6 +196,14 @@ async function fireStore() {
       return s.exists() ? JSON.parse(s.data().g || "{}") : null;
     },
     async savePlay(player, g) { await fs.setDoc(fs.doc(db, "play", player), { g: JSON.stringify(g), ts: Date.now() }); },
+    // closing-soon reminders: the public key browsers subscribe with (null until the reminder script is set up),
+    // and one push/{id} record per browser that turned them on
+    async pushKey() {
+      const s = await fs.getDoc(fs.doc(db, "reminders", "key"));
+      return s.exists() ? s.data().key : null;
+    },
+    async savePush(id, rec) { await fs.setDoc(fs.doc(db, "push", id), rec); },
+    async dropPush(id) { await fs.deleteDoc(fs.doc(db, "push", id)); },
     async attempts() {
       const qs = await fs.getDocs(fs.collection(db, "attempts"));
       return qs.docs.map(d => ({ id: d.id, ...d.data() }));
