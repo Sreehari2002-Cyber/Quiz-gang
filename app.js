@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261228e";
-import { check, norm, lev } from "./grade.js?v=20261228e";
+import { openStore } from "./store.js?v=20261228f";
+import { check, norm, lev } from "./grade.js?v=20261228f";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals (except on hosted quizzes, where the host does) and can see and mark everyone's answers
@@ -198,16 +198,18 @@ async function shard(i) {
   return shardCache.get(i);
 }
 const topicCache = new Map();
+// some cards open with their category on a line of its own, which the label above the question already says
+const noCat = (q, c) => { const k = q.indexOf("\n"); return k > 0 && q.slice(0, k).trim().toLowerCase() === String(c).toLowerCase() ? q.slice(k + 1).trimStart() : q; };
 async function question(id) {
   if (typeof id === "string") {
     const [t, i] = id.split(":");
     if (!topicCache.has(t)) topicCache.set(t, fetch(`data/topics/${t}.json?v=${topicSize[t]}a`).then(r => r.json()));
     const [q, a, alts, k, c, d, img, full] = (await topicCache.get(t))[+i];
-    return { id, q, a, alts, k, c, d, img: img || [], full };
+    return { id, q: noCat(q, c), a, alts, k, c, d, img: img || [], full };
   }
   const rows = await shard(Math.floor(id / meta.shard));
   const [q, a, alts, k, c, d, img, full] = rows[id % meta.shard];
-  return { id, q, a, alts, k, c, d, img: img || [], full };
+  return { id, q: noCat(q, c), a, alts, k, c, d, img: img || [], full };
 }
 const dayQuestions = d => Promise.all(dayIds(d).map(question));
 const quizQuestions = at => at.mode === "hosted" ? hostedQuestions(at.hid) : special(at) ? specialQuestions(at.week) : dayQuestions(at.day);
@@ -358,8 +360,8 @@ function stats(attempts, players = PLAYERS) {
 const scoreBar = (v, top) => `<i class="bar" aria-hidden="true"><i style="width:${top > 0 ? Math.max(0, Math.min(100, Math.round(100 * v / top))) : 0}%"></i></i>`;
 const whoCell = (p, name, dec, v, top) => `<td class="pl">${mono(p)}<span class="pl-n">${name}${dec}${scoreBar(v, top)}</span></td>`;
 const ledgerTable = (rs, p, dec = () => "", o = {}) => `<table class="ledger">
-        <thead><tr><th></th><th>Player</th><th class="num">Played</th>${o.right ? `<th class="num" title="Questions answered right">Right</th>` : ""}<th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
-        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td>${whoCell(r.p, guestHid || isGuest(r.p) ? `<span class="name">${esc(dn(r.p))}</span>` : `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`, dec(r.p), r.sum, Math.max(...rs.map(x => x.sum)))}<td class="num">${r.n || "–"}</td>${o.right ? `<td class="num">${r.n ? r.r : "–"}</td>` : ""}<td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? Math.round(r.sum * 10) / 10 : "–"}</td></tr>`).join("")}</tbody>
+        <thead><tr><th></th><th>Player</th>${o.one ? "" : `<th class="num">Played</th>`}${o.right ? `<th class="num" title="Questions answered right">Right</th>` : ""}<th class="num" title="Distinctive answers: questions only this player got right">D</th><th class="num">Points</th></tr></thead>
+        <tbody>${rs.map((r, i) => `<tr class="${r.p === p ? "me" : ""}"><td class="rank">${r.n ? i + 1 : ""}</td>${whoCell(r.p, guestHid || isGuest(r.p) ? `<span class="name">${esc(dn(r.p))}</span>` : `<button class="link name" data-stats="${esc(r.p)}">${esc(r.p)}</button>`, dec(r.p), r.sum, Math.max(...rs.map(x => x.sum)))}${o.one ? "" : `<td class="num">${r.n || "–"}</td>`}${o.right ? `<td class="num">${r.n ? r.r : "–"}</td>` : ""}<td class="num u">${r.n && r.u ? `${r.u}D` : "–"}</td><td class="num avg">${r.n ? Math.round(r.sum * 10) / 10 : "–"}</td></tr>`).join("")}</tbody>
       </table>`;
 // winners of every finished week (Sunday to Saturday, daily sets only); equal top points share the win
 function weekWinners(attempts, d) {
@@ -645,7 +647,7 @@ async function leaderboard(tab = "daily") {
       body = `<section>
       ${filter}
       <h2>${esc(h.title)} · ${closed ? "final" : "live"}</h2>
-      ${can ? ledgerTable(stats(list, who).filter(r => r.n), p) : `<p class="muted">Finish this quiz to see its live table.</p>`}
+      ${can ? ledgerTable(stats(list, who).filter(r => r.n), p, () => "", { one: true }) : `<p class="muted">Finish this quiz to see its live table.</p>`}
       <p class="fine">By ${esc(h.host)} · ${h.qs.length} questions · ${closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}. Players who have finished so far, updated every time you open this page`}. The host doesn't score in their own quiz.</p>
       <div class="actions"><button class="btn ghost" data-hres="${h.id}">${!closed && !(mineH && mineH.done) && p !== h.host ? "Play it" : "Open the quiz"}</button></div>
     </section>`;
@@ -800,7 +802,7 @@ async function sheet(at) {
 
   const LIM = setSecs(n), end = t0 + LIM * 1000;
   document.body.dataset.page = "play"; document.body.dataset.topic = atKey(at);
-  const mixed = new Set(qs.map(q => q.c)).size > 1;   // a label on each question only when they differ
+  const mixed = mixedCats(qs);
   const box = (q, k) => {
     const m = boxesFor(at, q), vals = m > 1 ? start[k].split(" | ") : [start[k]], off = locked.includes(k);
     return `<div class="boxes">${Array.from({ length: m }, (_, j) => `<input type="text" data-k="${k}" value="${esc(vals[j] || "")}" ${off ? "disabled " : ""}placeholder="${m > 1 ? `Answer ${j + 1}` : "Your answer"}" aria-label="Question ${k + 1}${m > 1 ? `, answer ${j + 1} of ${m}` : ""}" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">`).join("")}</div>
@@ -810,13 +812,13 @@ async function sheet(at) {
       <aside class="sheet-bar">
         <div class="sheet-top"><p class="sheet-n" id="cnt"></p><span class="secs" id="secs" role="timer"></span></div>
         <div class="timer" id="tm"><div></div></div>
-        <nav class="jump" aria-label="Questions">${qs.map((_, k) => `<button type="button" data-go="${k}">${k + 1}</button>`).join("")}</nav>
+        <nav class="jump" style="--n:${Math.min(n, 10)}" aria-label="Questions">${qs.map((_, k) => `<button type="button" data-go="${k}">${k + 1}</button>`).join("")}</nav>
         <p class="sheet-s" id="saved"></p>
         <p class="sr" id="say" role="status"></p>
       </aside>
       <form class="sheet-main" id="f" autocomplete="off">
-        <header class="sheet-h"><div class="kicker">${special(at) ? dayDate(at.day) : at.mode === "hosted" ? "Hosted quiz" : `Day ${at.day + 1} · ${dayDate(at.day)}`}</div>
-          <h1 class="mid">${special(at) ? SPECIAL : at.mode === "hosted" ? esc(hostedTitle(at.hid)) : TOPICS[topicOf(at.day)]}</h1>
+        <header class="sheet-h"><div class="kicker">${special(at) ? dayDate(at.day) : at.mode === "hosted" ? `Hosted by ${esc(hostedOf(at.hid).host)}` : `Day ${at.day + 1} · ${dayDate(at.day)}`}</div>
+          <h1 class="mid">${special(at) ? SPECIAL : at.mode === "hosted" ? esc(hostedOf(at.hid).title) : TOPICS[topicOf(at.day)]}</h1>
           <p class="fine">Answer in any order. Answers save as you type, and if the time runs out, what you have typed is submitted for you.</p></header>
         <ol class="sheet-qs">${qs.map((q, k) => `<li class="sq${q.img.length ? " has-pics" : ""}" id="sq-${k}">
           <div class="rev-n">${k + 1}</div>
@@ -1033,7 +1035,18 @@ const ansHtml = q => `Answer <b>${esc(q.a)}</b>${q.full ? ` <span class="full">(
 const ansBlock = q => `<div class="ans">${ansHtml(q)}</div>${q.why ? `<div class="why"><span class="why-t">Explanation</span>${esc(q.why)}</div>` : ""}`;
 const qCard = (q, k, body, cls = "") => `<li class="rev ${cls}">
   <div class="rev-n">${k + 1}</div>
-  <div class="rev-body">${cat(q.c)}<div class="rev-q${fmtCls(q.fmt)}">${qtext(q.q, q.fmt)}</div>${pics(q)}${body}</div></li>`;
+  <div class="rev-body">${cat(q.c)}<div class="rev-q${q.q.length > 220 ? " long" : ""}${fmtCls(q.fmt)}">${qtext(q.q, q.fmt)}</div>${pics(q)}${body}</div></li>`;
+// a label on each question only when they differ
+const mixedCats = qs => new Set(qs.map(q => q.c)).size > 1;
+const qCards = (qs, body, cls = () => "") => { const lab = mixedCats(qs); return `<ol class="review">${qs.map((q, k) => qCard(lab ? q : { ...q, c: "" }, k, body(q, k), cls(k))).join("")}</ol>`; };
+// what a player typed in the boxes of a question with several answers, each one coloured right or wrong
+const saidHtml = (g, parts, one) => !parts || !String(g).includes(" | ") ? `<b>${esc(saidText(g))}</b>`
+  : String(g).split(" | ").map(x => { const v = x.trim(), hit = v && parts.some(p => partHits(v, [p], one)[0]); return v ? `<b class="${hit ? "hit-t" : "miss-t"}">${esc(v)}<span class="sr"> (${hit ? "right" : "wrong"})</span></b>` : "<b>–</b>"; }).join(", ");
+const markerOf = at => at.mode === "hosted" ? checkLoose : check;
+// Right / Partly right / Wrong beside a player's answer, for the host and the Moderator
+const rowTag = (a, k, extra = "") => a.ok[k] ? `<span class="hit-t">Right · ${a.pts ? a.pts[k] : MAX_PTS} pts${extra}</span>`
+  : a.given[k] && a.pts && a.pts[k] > 0 ? `<span class="half-t">Partly right · ${a.pts[k]} pts${extra}</span>`
+  : `<span class="miss-t">${a.given[k] ? "Wrong" : "No answer"}</span>`;
 const backBtns = () => {
   document.querySelectorAll(".back").forEach(b => b.onclick = home);
 };
@@ -1110,21 +1123,21 @@ async function review(at, qs, list) {
   document.body.dataset.topic = atKey(at);
   $app.innerHTML = `
     ${poster(atKey(at), `<div class="kicker">${atLabel(at)} · ${esc(dn(at.player))}</div>
-      <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right${at.spent ? ` · finished in ${took(at.spent)}` : ""}</span></div>
+      <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right${at.spent ? ` · <span class="nb">finished in ${took(at.spent)}</span>` : ""}</span></div>
       ${marks(at)}
       ${othersLine(list, at)}
       <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>`, { art: at.mode !== "hosted", cls: "compact" })}
-    <ol class="review">${qs.map((q, k) => {
+    ${qCards(qs, (q, k) => {
       const g = at.given[k];
-      const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts, at.mode === "hosted" ? checkLoose : check) : null, nh = hits ? hits.filter(Boolean).length : 0;
+      const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts, markerOf(at)) : null, nh = hits ? hits.filter(Boolean).length : 0;
       const verdict = hits && nh && !at.ok[k]
         ? `<span class="half-t">${nh} of ${parts.length} parts right · ${at.pts[k]} pts${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : at.ok[k]
         ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${took(at.secs[k])}` : ""}</span>`;
-      return qCard(q, k, `<div class="given">${verdict}<span class="you">${g ? `You said <b>${esc(saidText(g))}</b>` : ""}</span></div>
-        ${ansBlock(q)}${apLine(k, g)}`, at.ok[k] ? "ok" : "no");
-    }).join("")}</ol>
+      return `<div class="given">${verdict}<span class="you">${g ? `You said ${saidHtml(g, parts, markerOf(at))}` : ""}</span></div>
+        ${ansBlock(q)}${apLine(k, g)}`;
+    }, k => at.ok[k] ? "ok" : "no")}
     <div class="actions center"><button class="btn back" id="back2">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div>`;
   backBtns();
   const shb = document.getElementById("share");
@@ -1156,7 +1169,7 @@ async function reviewDay(d, list, sp) {
       <p class="lede">${sp && me() === SETTER ? "Your questions, with the crew's scores so far." : "You didn't sail this one, but here's what was asked."}</p>
       ${othersLine(list)}
       <div class="actions"><button class="btn ghost back" id="back">Back to the deck</button></div>`, { cls: "compact" })}
-    <ol class="review">${qs.map((q, k) => qCard(q, k, ansBlock(q))).join("")}</ol>
+    ${qCards(qs, ansBlock)}
     <div class="actions center"><button class="btn back" id="back2">Back to the deck</button></div>`;
   backBtns();
 }
@@ -1318,6 +1331,7 @@ async function loadAll() {
 // while playing and marked the moment that player finishes; the full results table is final once it closes.
 let hostedCache = null;
 const hostedState = h => Date.now() < h.open ? "soon" : Date.now() <= h.close ? "open" : "closed";
+const hostedOf = hid => (hostedCache || []).find(x => x.id === hid) || { title: "Hosted quiz", host: "" };
 const hostedTitle = hid => { const h = (hostedCache || []).find(x => x.id === hid); return h ? `${h.title} · by ${h.host}` : "Hosted quiz"; };
 // fixes to hosted questions after they were published (a hosted quiz can't be edited in Firestore)
 const HOSTED_FIX = {
@@ -1385,6 +1399,7 @@ async function shrink(file) {
 }
 const fmtAt = ms => new Date(ms).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const localInput = ms => { const d = new Date(ms - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+const ruleList = (time, share) => `<ul class="rules"><li><b>${time}</b> for the whole quiz on one page, in any order</li><li><b>10 pts</b> for every right answer${share}</li><li><b>Spelling</b> forgiven, surnames accepted</li></ul>`;
 function hostedBox(all, hosted, p) {
   const recent = hosted.filter(h => hostedState(h) !== "closed" || Date.now() - h.close < 21 * DAY_MS);
   const row = h => {
@@ -1444,7 +1459,7 @@ async function hostedResults(hid, justDone = false) {
     <section class="hero">
       <div class="kicker">Hosted by ${esc(h.host)} · ${h.qs.length} questions · ${st === "soon" ? `opens ${fmtAt(h.open)}` : closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
       <h1>${esc(h.title)}</h1>
-      ${canPlay && !mineRaw ? `<p class="lede">All the questions are on one page. You have ${mins(h.qs.length)}, answer in any order, and submit once at the end. The clock keeps running if you leave, and whatever you have typed is saved when it runs out. Every right answer earns 10 points. Spelling slips are fine, and a surname is enough for a person.</p>` : ""}
+      ${canPlay && !mineRaw ? `${ruleList(`${h.qs.length} min`, "")}<p class="fine">You submit once, at the end. The clock keeps running if you leave, and whatever you have typed is saved when it runs out.</p>` : ""}
       ${canPlay ? clockNote(mineRaw) : ""}
       ${st === "soon" ? `<p class="lede">It opens ${fmtAt(h.open)}. Come back then.</p>` : ""}
       <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn" id="hans">Everyone's answers</button><button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
@@ -1452,7 +1467,7 @@ async function hostedResults(hid, justDone = false) {
     </section>
     ${st === "soon" ? "" : `<section>
       <h2>${closed ? "Results" : "Results so far"}</h2>
-      ${marked ? (rows.length ? ledgerTable(rows, p) : `<p class="muted">Nobody has finished it yet.</p>`) : `<p class="muted">Finish the quiz to see your score and the right answers.</p>`}
+      ${marked ? (rows.length ? ledgerTable(rows, p, () => "", { one: true }) : `<p class="muted">Nobody has finished it yet.</p>`) : `<p class="muted">Finish the quiz to see your score and the right answers.</p>`}
       ${marked && !closed ? `<p class="fine">Only players who have finished are shown. Final when it closes, ${fmtAt(h.close)}.</p>` : ""}
     </section>`}`;
   backBtns();
@@ -1476,7 +1491,7 @@ async function hostedResults(hid, justDone = false) {
     const qs = await hostedQuestions(hid);
     $app.innerHTML = `<section class="hero"><div class="kicker">Hosted by ${esc(h.host)}</div><h1>${esc(h.title)}</h1>
       <div class="actions"><button class="btn ghost back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div></section>
-      <ol class="review">${qs.map((q, k) => qCard(q, k, ansBlock(q))).join("")}</ol>`;
+      ${qCards(qs, ansBlock)}`;
     backBtns();
   };
   if (!guestHid) $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
@@ -1499,8 +1514,7 @@ async function hostAnswers(hid, keepScroll = false) {
     const x = answered && a.done ? appeals.find(x => x.attempt === a.id && x.k === k) : null;
     const btn = (rule, text, cls) => `<button class="${cls}" data-rule="${rule}" data-id="${esc(x.id)}">${text}</button>`;
     let tag = !answered ? `<span class="muted">${a.sheet ? "still playing" : "not answered yet"}</span>`
-      : a.ok[k] ? `<span class="hit-t">Right · ${a.pts[k]} pts${a.secs && a.secs[k] != null ? ` · ${a.secs[k]} s` : ""}</span>`
-      : `<span class="miss-t">${g ? "Wrong" : "No answer"}</span>`;
+      : rowTag(a, k, a.secs && a.secs[k] != null ? ` · ${a.secs[k]} s` : "");
     let acts = "";
     if (x && x.status === "open") {
       tag += ` <span class="ap-open">· appealed</span>`;
@@ -1509,7 +1523,7 @@ async function hostAnswers(hid, keepScroll = false) {
       tag += ` <span class="muted">· appeal ${x.status} by ${esc(x.by)}</span>`;
       acts = x.status === "accepted" ? btn("rejected", "Reject instead", "link") : btn("accepted", "Accept instead", "link");
     }
-    return `<li class="mod-row"><span class="mod-p">${esc(dn(a.player))}</span><span class="mod-g">${answered && g ? esc(g) : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${acts}</span></li>`;
+    return `<li class="mod-row"><span class="mod-p">${esc(dn(a.player))}</span><span class="mod-g">${answered && g ? saidHtml(g, partsFor(a, qs[k]), markerOf(a)).replace(/^<b>(.*)<\/b>$/s, "$1") : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${acts}</span></li>`;
   };
   $app.innerHTML = `
     <section class="hero">
@@ -1519,7 +1533,7 @@ async function hostAnswers(hid, keepScroll = false) {
       <p class="fine">When a player appeals an answer, Accept and Reject appear beside it here and under Appeals on your home page. You decide, not the Moderator.</p>
       <div class="actions"><button class="btn ghost" id="hback">Back to the quiz</button></div>
     </section>
-    <ol class="review">${qs.map((q, k) => qCard(q, k, `${ansBlock(q)}${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>
+    ${qCards(qs, (q, k) => `${ansBlock(q)}${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)}
     <div class="actions center"><button class="btn" id="hback2">Back to the quiz</button></div>`;
   document.getElementById("hback").onclick = document.getElementById("hback2").onclick = () => hostedResults(h.id);
   wireRules(h.host, () => hostAnswers(hid, true));
@@ -1619,9 +1633,8 @@ function hostForm() {
   const qrow = k => `<li class="hrow" data-k="${k}">
       <div class="kicker"><span>Question ${k + 1}</span><button type="button" class="link" data-del aria-label="Remove question ${k + 1}">Remove</button></div>
       <div class="hcol">${rtHtml(`Question ${k + 1}`)}
-        <label class="fine">Picture (optional) <input type="file" accept="image/*" data-f="img"></label>
-        <img class="hprev" hidden alt="">
-        <button type="button" class="link hnopic" hidden>Remove picture</button>
+        <img class="hprev" hidden alt="Picture for this question">
+        <div class="hpicb"><label class="btn ghost small"><span>Add a picture</span><input type="file" class="sr" accept="image/*" data-f="img"></label><button type="button" class="link hnopic" hidden>Remove picture</button></div>
         <div class="hslide" hidden></div></div>
       <div class="hcol"><p class="hneed" hidden></p><input class="hin" data-f="a" placeholder="Answer" aria-label="Answer ${k + 1}">
         <input class="hin" data-f="alts" placeholder="Also accept (optional, commas)" aria-label="Also accept for question ${k + 1}">
@@ -1633,7 +1646,8 @@ function hostForm() {
     <section class="hero">
       <div class="kicker">Host a quiz</div>
       <h1>Set a quiz for the crew</h1>
-      <p class="lede small">Players see every question on one page, with 1 minute per question on one clock (10 questions = 10 minutes). 10 points for every right answer, spelling forgiven, surnames accepted. If a question asks for two or more things, add an answer for each and the points are split. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
+      ${ruleList("1 min", ", split when you ask for several").replace("for the whole quiz on one page, in any order", "per question, on one clock for the whole quiz")}
+      <p class="fine">You don't play your own quiz. Players see the right answers as soon as they finish.</p>
     </section>
     <section class="hup" id="hup">
       <div class="hup-t">
@@ -1686,21 +1700,25 @@ function hostForm() {
     rtWire(li.querySelector(".rt"));
     const f = li.querySelector('[data-f="img"]');
     f.onchange = async () => {
-      if (!f.files[0]) return setPic(li, "");
+      if (!f.files[0]) return;
       try { setPic(li, await shrink(f.files[0])); }
-      catch (e) { alertBox("Couldn't read that picture."); f.value = ""; }
+      catch (e) { need(li, "Couldn't read that picture. Try another one.", "q"); }
+      f.value = "";
     };
-    li.querySelector(".hnopic").onclick = () => { f.value = ""; setPic(li, ""); };
+    li.querySelector(".hnopic").onclick = () => setPic(li, "");
     li.querySelector("[data-del]").onclick = () => { imgs.delete(li); li.remove(); renumber(); };
-    li.addEventListener("input", e => { if (e.target.matches('[data-f="a"]')) need(li, ""); });
+    li.addEventListener("input", e => { if (e.target.matches(li.classList.contains("needs-q") ? '[data-f="q"]' : '[data-f="a"]')) need(li, ""); });
   };
   const setPic = (li, u) => {
     const pv = li.querySelector(".hprev");
     if (u) { imgs.set(li, u); pv.src = u; } else { imgs.delete(li); pv.removeAttribute("src"); }
     pv.hidden = li.querySelector(".hnopic").hidden = !u;
+    li.querySelector(".hpicb span").textContent = u ? "Change picture" : "Add a picture";
   };
   // what an uploaded file left for the host to fix in this question
-  const need = (li, text) => { const n = li.querySelector(".hneed"); n.textContent = text; n.hidden = !text; li.classList.toggle("needs", !!text); };
+  // (at "q" when it is the question side that needs work)
+  const need = (li, text, at = "a") => { const n = li.querySelector(".hneed"); n.textContent = text; n.hidden = !text; li.classList.toggle("needs", !!text); li.classList.toggle("needs-q", !!text && at === "q"); };
+  const goFix = (li, x) => { li.scrollIntoView({ behavior: "smooth", block: "start" }); x.focus({ preventScroll: true }); };
   const renumber = () => [...document.getElementById("hqs").children].forEach((li, k) => {
     li.dataset.k = k; li.querySelector(".kicker span").textContent = `Question ${k + 1}`;
     li.querySelectorAll("[aria-label]").forEach(x => x.setAttribute("aria-label", x.getAttribute("aria-label").replace(/(question|answer|explanation) \d+/i, `$1 ${k + 1}`)));
@@ -1726,7 +1744,15 @@ function hostForm() {
     if (data) fillRow(ol.lastElementChild, data);
     return ol.lastElementChild;
   };
-  wireUpload({ addRow, need, setPic, imgs, renumber });
+  const written = li => !!(rtRead(li.querySelector('[data-f="q"]')).q || imgs.get(li) || [...li.querySelectorAll('[data-f="a"], [data-f="why"]')].some(x => x.value.trim()));
+  wireUpload({ addRow, need, setPic, imgs, renumber, written });
+  // nothing here is saved until it is published, so ask before leaving a half-written quiz
+  const form = document.getElementById("hf"), gone = new AbortController();
+  const unsaved = () => { if (!form.isConnected) { gone.abort(); return false; } return [...form.querySelectorAll(".hrow")].some(written); };
+  window.addEventListener("beforeunload", e => { if (unsaved()) e.preventDefault(); }, { signal: gone.signal });
+  document.addEventListener("click", e => {
+    if (e.target.closest(".back, #lb, #sw") && unsaved() && !confirmBox("Leave this page? The quiz isn't published, so what you have written will be lost.")) { e.preventDefault(); e.stopPropagation(); }
+  }, { capture: true, signal: gone.signal });
   document.getElementById("hadd").onclick = () => addRow();
   document.getElementById("hf").onsubmit = async e => {
     e.preventDefault();
@@ -1738,7 +1764,11 @@ function hostForm() {
       const { q, fmt } = rtRead(li.querySelector('[data-f="q"]')), why = li.querySelector('[data-f="why"]').value.trim(), as = [...li.querySelectorAll('[data-f="a"]')].map(x => x.value.trim());
       const a = as.join(", ");
       if (!q && !as.some(Boolean) && !why && !imgs.get(li)) continue;
-      if (!q || !as.every(Boolean)) { err.textContent = as.length > 1 && q ? `Question ${+li.dataset.k + 1} has an empty answer box. Fill it or remove it.` : `Question ${+li.dataset.k + 1} needs both a question and an answer.`; return; }
+      if (!q || !as.every(Boolean)) {
+        const text = !q ? "Write the question here." : as.length > 1 ? "Fill the empty answer box, or remove it." : "Type the answer here.";
+        need(li, text, q ? "a" : "q"); err.textContent = `Question ${+li.dataset.k + 1} isn't finished.`;
+        return goFix(li, q ? [...li.querySelectorAll('[data-f="a"]')].find(x => !x.value.trim()) : li.querySelector('[data-f="q"]'));
+      }
       const more = [...li.querySelectorAll('[data-f="alts"]')].map(x => x.value.split(",").map(y => y.trim()).filter(Boolean));
       const parts = as.map((x, j) => {
         const alts = [x, ...more[j]];
@@ -1751,7 +1781,7 @@ function hostForm() {
     }
     if (!title) { err.textContent = "Give the quiz a title."; return; }
     if (qs.length < 3) { err.textContent = "Add at least 3 questions."; return; }
-    if (!(close > open) || close < Date.now()) { err.textContent = "The closing time must be after the opening time and in the future."; return; }
+    if (!(close > open) || close < Date.now()) { err.textContent = "The closing time must be after the opening time and in the future."; document.getElementById("hc").focus(); return; }
     const quiz = { title, host: p, open, close, qs, created: Date.now() };
     if (JSON.stringify(quiz).length > 900000) { err.textContent = "The pictures are too big together. Remove a few and try again."; return; }
     const sv = document.getElementById("hsave"); sv.disabled = true; sv.textContent = "Publishing…";
@@ -1761,12 +1791,11 @@ function hostForm() {
 }
 // "Start from a file": import.js reads the questions out of a Word, PDF or PowerPoint file and they fill the host form
 const HOST_MAX = 30, HOST_BYTES = 760000;
-function wireUpload({ addRow, need, setPic, imgs, renumber }) {
+function wireUpload({ addRow, need, setPic, imgs, renumber, written }) {
   const box = document.getElementById("hup"), fi = document.getElementById("hfi"), say = document.getElementById("hups"), btn = document.getElementById("hfile"), ol = document.getElementById("hqs");
   let lib = null, turn = 0;
   const show = (html, cls = "") => { say.className = `hup-s ${cls}`; say.innerHTML = html; say.hidden = !html; };
   const busy = (text, part) => show(`<span>${esc(text)}</span><span class="hbar"><i style="width:${Math.round(part * 100)}%"></i></span>`, "busy");
-  const written = li => !!(rtRead(li.querySelector('[data-f="q"]')).q || imgs.get(li) || [...li.querySelectorAll('[data-f="a"], [data-f="why"]')].some(x => x.value.trim()));
   btn.onclick = () => fi.click();
   fi.onchange = () => { const f = fi.files[0]; fi.value = ""; if (f) open(f); };
   box.ondragover = e => { e.preventDefault(); box.classList.add("over"); };
@@ -1776,7 +1805,7 @@ function wireUpload({ addRow, need, setPic, imgs, renumber }) {
     const my = ++turn; let quiz;
     btn.disabled = true; busy(`Opening ${file.name}`, 0.02);
     try {
-      lib = lib || await import("./import.js?v=20261228e");
+      lib = lib || await import("./import.js?v=20261228f");
       quiz = await lib.readQuizFile(file, (text, part) => { if (my === turn) busy(text, part); });
     } catch (e) {
       if (my === turn) show(`<span>${esc(lib && e instanceof lib.QuizFileError ? e.message : `Couldn't read this file (${e.message}). Save it again and retry, or try a PDF of it.`)}</span>`, "bad");
@@ -1833,7 +1862,7 @@ function wireUpload({ addRow, need, setPic, imgs, renumber }) {
         const w = x.warn, parts = (x.parts || []).some(p => p.a.length > 70);
         if (w.includes("answer")) { blank++; need(li, x.answerPics.length ? "The answer in the file is only a picture. Type it here." : "No answer found in the file. Type it here."); }
         else if (w.includes("long") || parts) { long++; need(li, "Players have to type this answer, so shorten it. The rest can go in the explanation."); }
-        else if (!x.q) need(li, "This question had no words in the file. Add them on the left.");
+        else if (!x.q) need(li, "This question had no words in the file. Type them in.", "q");
         if (w.includes("media")) need(li, `${li.querySelector(".hneed").textContent} The slide plays a video or sound, which a hosted quiz can't. Check that the question works without it.`.trim());
         if (!pics[k] && x.pics.length) need(li, `${li.querySelector(".hneed").textContent} Its picture is in a format browsers can't show, so add it by hand.`.trim());
         if (!li.querySelector(".hneed").hidden) first = first || li;
@@ -1846,7 +1875,7 @@ function wireUpload({ addRow, need, setPic, imgs, renumber }) {
         ${first ? `<button type="button" class="btn small" id="hfix">Go to the first one to fix</button>` : ""}`, bits.length ? "warn" : "ok");
       if (first) document.getElementById("hfix").onclick = () => {
         const li = ol.querySelector(".needs") || first; li.scrollIntoView({ behavior: "smooth", block: "start" });
-        const x = [...li.querySelectorAll('[data-f="a"]')].find(x => !x.value.trim()) || li.querySelector('[data-f="a"]'); x.focus({ preventScroll: true });
+        const x = li.classList.contains("needs-q") ? li.querySelector('[data-f="q"]') : [...li.querySelectorAll('[data-f="a"]')].find(x => !x.value.trim()) || li.querySelector('[data-f="a"]'); x.focus({ preventScroll: true });
       };
       // the picture from the answer slide, to read the answer off or to use with the question
       for (const [li, ps] of slides) {
@@ -1932,14 +1961,14 @@ async function modQuiz(quiz) {
   const row = (a, k) => {
     const g = a.given[k], answered = a.done || k < a.cur, x = ruling(a, k), was = rawOf(a.id).ok[k];
     let tag = !answered ? `<span class="muted">${a.sheet ? "still playing" : "not answered yet"}</span>`
-      : a.ok[k] ? `<span class="hit-t">Right · ${a.pts ? a.pts[k] : MAX_PTS} pts</span>` : `<span class="miss-t">${g ? "Wrong" : "No answer"}</span>`;
+      : rowTag(a, k);
     if (x && x.status === "open") tag += ` <span class="ap-open">· appealed</span>`;
     if (x && x.status === "accepted" && !was) tag += ` <span class="muted">· marked right by ${esc(x.by)}</span>`;
     // mark a wrong answer right, or undo that; answers the grader itself marked right stay right
     const btn = !a.done || was || (x && x.grant) ? ""
       : a.ok[k] ? `<button class="link" data-mark="rejected" data-a="${esc(a.id)}" data-k="${k}">Undo</button>`
       : g ? `<button class="btn ghost small" data-mark="accepted" data-a="${esc(a.id)}" data-k="${k}">Mark right</button>` : "";
-    return `<li class="mod-row"><span class="mod-p">${esc(a.player)}</span><span class="mod-g">${g ? esc(g) : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${btn}</span></li>`;
+    return `<li class="mod-row"><span class="mod-p">${esc(a.player)}</span><span class="mod-g">${g ? saidHtml(g, partsFor(a, qs[k]), markerOf(a)).replace(/^<b>(.*)<\/b>$/s, "$1") : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${btn}</span></li>`;
   };
   $app.innerHTML = `
     <section class="hero">
@@ -1948,8 +1977,8 @@ async function modQuiz(quiz) {
       ${list.length ? `<p class="fine">${list.map(a => `${esc(a.player)} <b>${a.done ? total(a) : "playing"}</b>`).join(" · ")}</p>` : `<p class="muted">Nobody has played this one yet.</p>`}
       <div class="actions"><button class="btn ghost back" id="back">Back</button></div>
     </section>
-    <ol class="review">${qs.map((q, k) => qCard(q, k, `${ansBlock(q)}
-      ${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>`;
+    ${qCards(qs, (q, k) => `${ansBlock(q)}
+      ${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)}`;
   backBtns();
   $app.querySelectorAll("[data-mark]").forEach(b => b.onclick = async () => {
     const a = list.find(x => x.id === b.dataset.a), k = +b.dataset.k, q = qs[k];
