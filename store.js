@@ -200,7 +200,7 @@ async function fireStore() {
       const s = await fs.getDoc(fs.doc(db, "attempts", id));
       return s.exists() ? { id: s.id, ...s.data() } : null;
     },
-    // appeals: "my answer should count". Anyone else in the crew can accept or reject one.
+    // appeals: "my answer should count". The Moderator decides, or the host for a hosted quiz.
     async appeals() {
       const qs = await fs.getDocs(fs.collection(db, "appeals"));
       return qs.docs.map(d => ({ id: d.id, ...d.data() }));
