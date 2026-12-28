@@ -294,6 +294,46 @@ body[data-page="lb"] .hero h1, body[data-page="lb"] .hero .actions { margin: 0; 
 .answer .pans + .pans { margin-top: 10px; }
 .parts-note { font-size: 17px; color: var(--ink-2); margin: 0 0 12px; }
 
+/* ---------- the quiz: every question on one page, the clock in a side rail (a bar on top on phones) ---------- */
+body[data-page="play"] .top { position: static; }
+.sheet { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 64px; align-items: start; margin-top: 12px; }
+.sheet-bar { position: sticky; top: 24px; z-index: 4; background: var(--paper); }
+.sheet-top { display: flex; flex-direction: column-reverse; gap: 14px; }
+.sheet-bar .secs { font-size: 72px; text-align: left; }
+.sheet.low .secs { color: var(--rust); }
+.sheet.low .timer > div { background: var(--rust); }
+.sheet-n { margin: 0; color: var(--ink-2); } .sheet-n b { font-size: 21px; color: var(--ink); }
+.sheet-s { margin: 14px 0 0; font-size: 15px; color: var(--ink-2); min-height: 1.5em; }
+.jump { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 16px; }
+.jump button { height: 36px; padding: 0; border: 2px solid var(--rule-2); border-radius: var(--r); background: transparent; color: var(--ink-2); font-weight: 700; font-size: 16px; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; }
+.jump button:hover { border-color: var(--tc); color: var(--ink); }
+.jump .full { background: var(--tc); border-color: var(--tc); color: var(--on); }
+.jump .full:hover { color: var(--on); }
+.jump .part { background: var(--tb); border-color: var(--tc); color: var(--tc); }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sheet-h { margin-bottom: 36px; }
+.sheet-h .kicker { margin-bottom: 6px; }
+.sheet-h h1.mid { font-size: 44px; margin: 0; }
+.sheet-qs { list-style: none; margin: 0; padding: 0; }
+.sq { display: grid; grid-template-columns: 58px minmax(0, 1fr); padding: 26px 0 44px; border-top: 2px solid var(--ink); scroll-margin-top: 16px; }
+.sq:focus-within .rev-n { color: var(--tc); }
+.sq-body { max-width: 780px; }
+.sheet .q { font-size: 25px; line-height: 1.32; letter-spacing: -.01em; margin: 6px 0 20px; }
+.sheet .q.long { font-size: 21px; line-height: 1.4; } .sheet .q.xlong { font-size: 18px; line-height: 1.46; }
+.sheet .pics img { max-height: 360px; width: auto; max-width: 100%; }
+.sheet .pics { justify-items: start; margin-bottom: 20px; }
+.boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.boxes input { width: 100%; background: var(--card); border: 2px solid transparent; border-radius: var(--r); padding: 13px 15px; font-size: 20px; font-weight: 700; line-height: 1.25; }
+.boxes input::placeholder { color: var(--ink-3); font-weight: 400; opacity: 1; }
+.boxes input:focus { outline: 0; border-color: var(--tc); background: var(--paper); }
+.boxes input:disabled { color: var(--ink-2); -webkit-text-fill-color: var(--ink-2); opacity: 1; }
+.boxes + .parts-note { margin: 10px 0 0; font-size: 16px; }
+.sheet-end { border-top: 2px solid var(--ink); padding: 26px 0 0 58px; margin: 0; }
+.sheet-end p { margin: 0; font-size: 19px; }
+.sheet-end .link { min-width: 30px; padding: 6px 4px; font-weight: 700; color: var(--tc); }
+.sheet-end .actions { margin-top: 18px; }
+.sheet-end .btn { min-width: 200px; }
+
 /* ---------- review ---------- */
 .review { list-style: none; padding: 0; margin: 40px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; }
 .rev { display: grid; grid-template-columns: 58px 1fr; padding: 24px 0 30px; border-top: 2px solid var(--ink); }
@@ -447,6 +487,8 @@ body[data-page="game"] .qbar .kicker { font-size: 34px; line-height: 1; letter-s
 }
 /* quiz questions with a picture: words left, picture right */
 @media (min-width: 900px) {
+  .sq.has-pics .sq-body { max-width: none; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: "text pics" "ans pics"; grid-template-rows: auto 1fr; column-gap: 40px; }
+  .sq.has-pics .sq-text { grid-area: text; } .sq.has-pics .sq-ans { grid-area: ans; } .sq.has-pics .pics { grid-area: pics; margin: 0; }
   .qgrid.has-pics { max-width: none; }
   .qgrid.has-pics .qmain { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "cat pics" "q pics" "form pics"; grid-template-rows: auto auto 1fr; column-gap: 52px; }
   .qgrid.has-pics .qmain > .tag { grid-area: cat; justify-self: start; }
@@ -457,6 +499,19 @@ body[data-page="game"] .qbar .kicker { font-size: 34px; line-height: 1; letter-s
 }
 @media (max-width: 899px) {
   :root { --gut: 20px; --top: 60px; }
+  .sheet { display: block; margin-top: 0; }
+  .sheet-bar { top: 0; margin: 0 calc(-1 * var(--gut)) 24px; padding: 12px var(--gut) 10px; border-bottom: 1px solid var(--rule); }
+  .sheet-top { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+  .sheet-bar .secs { font-size: 40px; text-align: right; }
+  .sheet-bar .timer { height: 6px; margin-top: 10px; }
+  .jump { grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 8px; }
+  .jump button { height: 34px; }
+  .jump:has(:nth-child(11)) button { height: 29px; }
+  .sheet-s { margin-top: 8px; } .sheet-s:not(.bad) { display: none; }
+  .sheet-h { margin-bottom: 26px; } .sheet-h h1.mid { font-size: 34px; }
+  .sq { scroll-margin-top: 124px; padding: 22px 0 34px; }
+  .sheet:has(.jump :nth-child(11)) .sq { scroll-margin-top: 190px; }
+  .sheet-end { padding-left: 0; }
   main { padding-top: 0; }
   .homegrid, .lbgrid { display: block; margin-top: 0; }
   .hometabs, .lbtabs { top: var(--top); flex-direction: row; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gut)) 16px; padding: 6px var(--gut) 12px; background: var(--paper); }
@@ -519,6 +574,11 @@ body[data-page="game"] .qbar .kicker { font-size: 34px; line-height: 1; letter-s
   .secs { font-size: 48px; } .qbar .kicker { font-size: 19px; } .qstat { gap: 14px; } .steps { margin-bottom: 28px; }
   .q, .gside .q { font-size: 27px; } .q.long { font-size: 21px; } .q.xlong { font-size: 18px; }
   .answer .actions .btn { flex: 1; }
+  .sq { grid-template-columns: 40px minmax(0, 1fr); } .sq .rev-n { font-size: 30px; }
+  .sheet .q { font-size: 22px; margin-bottom: 16px; } .sheet .q.long { font-size: 19px; } .sheet .q.xlong { font-size: 17px; }
+  .sheet .pics img { max-height: 300px; }
+  .boxes { grid-template-columns: minmax(0, 1fr); }
+  .sheet-end .btn { flex: 1 1 100%; }
   .rev { grid-template-columns: 44px 1fr; } .rev-n { font-size: 32px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; } .tile b { font-size: 42px; }
   .who-hero { grid-template-columns: auto 1fr; gap: 16px; } .who-hero .mono.lg { width: 60px; height: 60px; font-size: 30px; } .who-hero .actions { grid-column: 1 / -1; }
