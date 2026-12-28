@@ -10,7 +10,7 @@ right answer, however long it took (sets before 27 Dec 2026 had 60 seconds a que
 - **Paisa Vasooli**: the Sunday special, with the gang's own questions (`data/special/`). Opens Sunday 9:00 AM,
   closes Monday 10:00 PM, and has its own leaderboard.
 - **Leaderboards** rank by total points. **D** (distinctive answers) counts questions only one player got right.
-- **Appeals**: a wrong answer can be appealed from the review; anyone else in the crew accepts or rejects it.
+- **Appeals**: a wrong answer can be appealed from the review; the Moderator accepts or rejects it, or the host on a hosted quiz.
 - **Flashcards**: every missed question becomes a card, reviewed Anki-style (Again / Hard / Good / Easy, new day at 4:00 AM).
 - Text is set in Calibri (Carlito, its free metric-compatible twin, where Calibri isn't installed).
 

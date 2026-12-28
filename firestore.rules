@@ -65,7 +65,8 @@ service cloud.firestore {
         && request.resource.data.start == resource.data.start;
       allow delete: if false;
     }
-    // an appeal is opened by the player who answered; the Moderator decides it
+    // an appeal is opened by the player who answered; the Moderator decides it,
+    // or, for a hosted quiz (attempt h-<quiz id>-<player>), the host of that quiz
     match /appeals/{id} {
       allow read: if true;
       allow create: if (isPlayer(request.resource.data.player) || isGuest(request.resource.data.player))
@@ -77,6 +78,11 @@ service cloud.firestore {
         && request.resource.data.status in ['accepted', 'rejected']
         && request.resource.data.player == resource.data.player && request.resource.data.attempt == resource.data.attempt
         && request.resource.data.k == resource.data.k;
+      allow update: if resource.data.attempt.matches('h-[A-Za-z0-9]+-.+')
+        && request.resource.data.by == get(/databases/$(database)/documents/hosted/$(resource.data.attempt.split('-')[1])).data.host
+        && signedInAs(request.resource.data.by)
+        && request.resource.data.status in ['accepted', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by', 'decided']);
       allow delete: if false;
     }
   }

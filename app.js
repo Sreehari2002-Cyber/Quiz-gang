@@ -1,8 +1,8 @@
-import { openStore } from "./store.js?v=20261228a";
-import { check, norm, lev } from "./grade.js?v=20261228a";
+import { openStore } from "./store.js?v=20261228b";
+import { check, norm, lev } from "./grade.js?v=20261228b";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
-// the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
+// the Moderator doesn't play: they judge appeals (except on hosted quizzes, where the host does) and can see and mark everyone's answers
 const MOD = "Moderator";
 // Sreehari sets the Paisa Vasooli questions, so he never plays it and isn't on its table
 const SETTER = "Sreehari";
@@ -442,7 +442,7 @@ async function home() {
   const past = [];
   for (let k = d - 1; k >= 0 && past.length < 60; k--) past.push(k);
   const appealsHtml = judgeList(appeals, p);
-  const openAppeals = appeals.filter(x => x.player === p && x.status === "open").length;
+  const openAppeals = appeals.filter(x => x.player === p && x.status === "open").length + toJudge(appeals, p).length;
   const hostedOpen = hosted.filter(h => hostedState(h) === "open" && h.host !== p && !all.some(a => a.mode === "hosted" && a.hid === h.id && a.player === p && a.done)).length;
   const spLive = live && spState(live) === "open" && p !== SETTER && !(spOf(live).find(a => a.player === p) || {}).done;
   const PANES = [
@@ -486,7 +486,7 @@ async function home() {
     <div class="pane t-pv" data-p="pv">${spHero || poster("pv", `<div class="kicker">Sunday special</div><h1 class="special-t">${SPECIAL}</h1><p class="lede">The next one opens on Sunday at 9:00 AM and closes on Monday at 10:00 PM.</p>`)}${spTable}</div>
     <div class="pane t-games" data-p="games">${gamesBox()}</div>
     <div class="pane t-host" data-p="host">${hostedBox(all, hosted, p)}</div>
-    <div class="pane t-appeals" data-p="appeals">${appealsHtml || `<section><h2>Your appeals</h2><p class="muted">No appeals yet. After a quiz, tap "Appeal" on any answer you think was marked wrong, and the Moderator will decide.</p></section>`}</div>
+    <div class="pane t-appeals" data-p="appeals">${appealsHtml || `<section><h2>Your appeals</h2><p class="muted">No appeals yet. After a quiz, tap "Appeal" on any answer you think was marked wrong, and the Moderator will decide. In a hosted quiz, the host decides.</p></section>`}</div>
     <div class="pane t-log" data-p="log">
     <section>
       <h2>Today's log</h2>
@@ -528,11 +528,7 @@ async function home() {
   const fc = document.getElementById("cards");
   if (fc) fc.onclick = () => flashcards(all, p);
   $app.querySelectorAll("[data-game]").forEach(b => b.onclick = () => game(b.dataset.game));
-  $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
-    b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = true);
-    try { await store.rule(b.dataset.id, b.dataset.rule, p); home(); }
-    catch (e) { alertBox(`Couldn't save that (${e.code || e.message}).`); b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = false); }
-  });
+  wireRules(p, home);
   if (live) {
     const mine = spOf(live).find(a => a.player === p);
     const sg = document.getElementById("sp-go"), sr = document.getElementById("sp-resume"), sm = document.getElementById("sp-mine");
@@ -822,20 +818,43 @@ const backBtns = () => {
   document.querySelectorAll(".back").forEach(b => b.onclick = home);
 };
 
-// open appeals from the rest of the crew, for this player to decide
+// who decides an appeal: the host for a hosted quiz (attempt h-<quiz id>-<player>), the Moderator for everything else
+const hostedIdOf = attempt => (/^h-([^-]+)-/.exec(attempt) || [])[1];
+function judgeOf(attempt) {
+  const hid = hostedIdOf(attempt);
+  if (!hid) return MOD;
+  const h = (hostedCache || []).find(x => x.id === hid);
+  return h ? h.host : null;
+}
+const judgeName = attempt => { const j = judgeOf(attempt); return j === MOD ? "the moderator" : j || "the host"; };
+const toJudge = (appeals, p) => appeals.filter(x => x.status === "open" && judgeOf(x.attempt) === p);
+// Accept / Reject buttons; `after` redraws the page once the decision is saved
+function wireRules(p, after) {
+  $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
+    const both = b.parentElement.querySelectorAll("[data-rule]");
+    both.forEach(x => x.disabled = true);
+    try { await store.rule(b.dataset.id, b.dataset.rule, p); }
+    catch (e) {
+      both.forEach(x => x.disabled = false);
+      return alertBox(e.code === "permission-denied" && p !== MOD ? "Hosts can't decide appeals yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't save that (${e.code || e.message}).`);
+    }
+    after();
+  });
+}
+
+// open appeals for this player to decide, then the ones they sent themselves
 function judgeList(appeals, p) {
-  // only the moderator judges
-  const open = p === MOD ? appeals.filter(x => x.status === "open").sort((x, y) => x.ts - y.ts) : [];
+  const open = toJudge(appeals, p).sort((x, y) => x.ts - y.ts);
   const mine = appeals.filter(x => x.player === p).sort((x, y) => y.ts - x.ts).slice(0, 10);
   const mineHtml = mine.length ? `<section class="appeals">
       <h2>Your appeals</h2>
       <ul>${mine.map(x => `<li class="judge"><div class="j-who">${esc(x.label || "")}</div>
         <div class="rev-q">${qtext(x.q)}</div>
         <div class="given"><span class="you">You said <b>${esc(x.given)}</b></span><span class="muted">Answer <b>${esc(x.a)}</b></span></div>
-        <div class="appeal ap-${x.status}">${x.status === "open" ? "Waiting for the moderator" : x.status === "accepted" ? `Accepted by ${esc(x.by)}` : `Rejected by ${esc(x.by)}`}</div></li>`).join("")}</ul>
+        <div class="appeal ap-${x.status}">${x.status === "open" ? `Waiting for ${esc(judgeName(x.attempt))}` : x.status === "accepted" ? `Accepted by ${esc(x.by)}` : `Rejected by ${esc(x.by)}`}</div></li>`).join("")}</ul>
     </section>` : "";
   if (!open.length) return mineHtml;
-  return mineHtml + `<section class="appeals">
+  return `<section class="appeals">
       <h2>Appeals to judge</h2>
       <ul>${open.map(x => `<li class="judge">
         <div class="j-who"><b>${esc(x.name || dn(x.player))}</b>${isGuest(x.player) ? ` <span class="muted">(guest)</span>` : ""} says their answer should count${x.label ? ` <span class="muted">· ${esc(x.label)}</span>` : ""}</div>
@@ -844,8 +863,8 @@ function judgeList(appeals, p) {
         <div class="ans">Answer <b>${esc(x.a)}</b></div>
         <div class="actions"><button class="btn ghost" data-rule="rejected" data-id="${esc(x.id)}">Reject</button><button class="btn" data-rule="accepted" data-id="${esc(x.id)}">Accept</button></div>
       </li>`).join("")}</ul>
-      <p class="fine">Accepting gives the points the answer would have earned. You can change a decision later from the quiz's answers.</p>
-    </section>`;
+      <p class="fine">Accepting gives the points the answer would have earned. You can change a decision later from ${p === MOD ? "the quiz's answers" : `"Everyone's answers" on your quiz`}.</p>
+    </section>` + mineHtml;
 }
 
 async function review(at, qs, list) {
@@ -866,7 +885,7 @@ async function review(at, qs, list) {
     if (x && x.mod && x.status === "rejected") return `<div class="appeal ap-rejected">Marked wrong by the moderator</div>`;
     if (!canAppeal || !g) return "";
     if (!x) return at.ok[k] ? "" : `<div class="appeal"><button class="btn ghost small" data-appeal="${k}">Appeal: my answer is right</button></div>`;
-    return `<div class="appeal ap-${x.status}">${x.status === "open" ? "Appeal sent, waiting for the moderator" : x.status === "accepted" ? `Appeal accepted by ${esc(x.by)}` : `Appeal rejected by ${esc(x.by)}`}</div>`;
+    return `<div class="appeal ap-${x.status}">${x.status === "open" ? `Appeal sent, waiting for ${esc(judgeName(at.id))}` : x.status === "accepted" ? `Appeal accepted by ${esc(x.by)}` : `Appeal rejected by ${esc(x.by)}`}</div>`;
   };
   document.body.dataset.topic = atKey(at);
   $app.innerHTML = `
@@ -895,7 +914,7 @@ async function review(at, qs, list) {
     b.disabled = true;
     try {
       await store.appeal({ attempt: at.id, k, player: at.player, ...(isGuest(at.player) ? { name: dn(at.player) } : {}), given: at.given[k], q: q.q, a: q.a, label: atLabel(at) });
-      b.parentElement.className = "appeal ap-open"; b.parentElement.textContent = "Appeal sent, waiting for the moderator";
+      b.parentElement.className = "appeal ap-open"; b.parentElement.textContent = `Appeal sent, waiting for ${judgeName(at.id)}`;
     } catch (e) {
       b.disabled = false;
       alertBox(e.code === "permission-denied" ? "Appeals aren't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't send the appeal (${e.code || e.message}).`);
@@ -1167,10 +1186,7 @@ function wireHosted(all, hosted, p) {
     catch (e) { b.disabled = false; alertBox(e.code === "permission-denied" ? "Hosted quizzes aren't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't start (${e.code || e.message}).`); }
   });
   $app.querySelectorAll("[data-hres]").forEach(b => b.onclick = () => hostedResults(b.dataset.hres));
-  $app.querySelectorAll("[data-hans]").forEach(b => b.onclick = () => {
-    const h = hosted.find(x => x.id === b.dataset.hans);
-    hostAnswers(h, all.filter(a => a.mode === "hosted" && a.hid === h.id && a.cur >= 0 && a.player !== h.host));
-  });
+  $app.querySelectorAll("[data-hans]").forEach(b => b.onclick = () => hostAnswers(b.dataset.hans));
   $app.querySelectorAll("[data-hdel]").forEach(b => b.onclick = async () => {
     if (!confirmBox("Delete this quiz? It hasn't opened yet, so nobody has played it.")) return;
     try { await store.deleteHosted(b.dataset.hdel); home(); } catch (e) { alertBox(`Couldn't delete it (${e.code || e.message}).`); }
@@ -1226,7 +1242,7 @@ async function hostedResults(hid, justDone = false) {
   };
   const hm = document.getElementById("hmine"); if (hm) hm.onclick = () => review(mine, null, list);
   const hans = document.getElementById("hans");
-  if (hans) hans.onclick = () => hostAnswers(h, all.filter(a => a.mode === "hosted" && a.hid === hid && a.cur >= 0 && a.player !== h.host));
+  if (hans) hans.onclick = () => hostAnswers(hid);
   const ha = document.getElementById("hall");
   if (ha) ha.onclick = async () => {
     const qs = await hostedQuestions(hid);
@@ -1237,32 +1253,49 @@ async function hostedResults(hid, justDone = false) {
   };
   if (!guestHid) $app.querySelectorAll("[data-stats]").forEach(b => b.onclick = () => statsPage(b.dataset.stats));
 }
-// the host sees every player's answer to each question (like the Moderator does for daily quizzes)
-async function hostAnswers(h, list) {
+// the host sees every player's answer to each question (like the Moderator does for daily quizzes) and decides the appeals
+async function hostAnswers(hid, keepScroll = false) {
+  const y = window.scrollY;
   header();
   document.body.dataset.page = "mod";
-  loading();
-  const qs = await hostedQuestions(h.id);
-  list = list.slice().sort((x, y) => (y.done - x.done) || dn(x.player).localeCompare(dn(y.player)));
+  if (!keepScroll) loading();
+  let data;
+  try { data = await loadAll(); }
+  catch (e) { $app.innerHTML = `<div class="notice">Can't reach the quiz (${esc(e.code || e.message)}). Check your connection.</div>`; return; }
+  const { all, appeals, hosted } = data, h = hosted.find(x => x.id === hid);
+  if (!h) return home();
+  const qs = await hostedQuestions(hid);
+  const list = all.filter(a => a.mode === "hosted" && a.hid === hid && a.cur >= 0 && a.player !== h.host).sort((x, y) => (y.done - x.done) || dn(x.player).localeCompare(dn(y.player)));
   const row = (a, k) => {
     const g = a.given[k], answered = a.done || k < a.cur;
-    const tag = !answered ? `<span class="muted">not answered yet</span>`
+    const x = answered && a.done ? appeals.find(x => x.attempt === a.id && x.k === k) : null;
+    const btn = (rule, text, cls) => `<button class="${cls}" data-rule="${rule}" data-id="${esc(x.id)}">${text}</button>`;
+    let tag = !answered ? `<span class="muted">not answered yet</span>`
       : a.ok[k] ? `<span class="hit-t">Right · ${a.pts[k]} pts${a.secs && a.secs[k] != null ? ` · ${a.secs[k]} s` : ""}</span>`
       : `<span class="miss-t">${g ? "Wrong" : "No answer"}</span>`;
-    return `<li class="mod-row"><span class="mod-p">${esc(dn(a.player))}</span><span class="mod-g">${answered && g ? esc(g) : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b"></span></li>`;
+    let acts = "";
+    if (x && x.status === "open") {
+      tag += ` <span class="ap-open">· appealed</span>`;
+      acts = `${btn("rejected", "Reject", "btn ghost small")} ${btn("accepted", "Accept", "btn small")}`;
+    } else if (x) {
+      tag += ` <span class="muted">· appeal ${x.status} by ${esc(x.by)}</span>`;
+      acts = x.status === "accepted" ? btn("rejected", "Reject instead", "link") : btn("accepted", "Accept instead", "link");
+    }
+    return `<li class="mod-row"><span class="mod-p">${esc(dn(a.player))}</span><span class="mod-g">${answered && g ? esc(g) : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${acts}</span></li>`;
   };
   $app.innerHTML = `
     <section class="hero">
       <div class="kicker">Hosted by ${esc(h.host)} · ${hostedState(h) === "closed" ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
       <h1>Everyone's answers</h1>
       ${list.length ? `<p class="fine">${list.map(a => `${esc(dn(a.player))} <b>${a.done ? total(a) : "playing"}</b>`).join(" · ")}</p>` : `<p class="muted">Nobody has played this one yet.</p>`}
-      <p class="fine">Only the Moderator can mark an answer right. Players see this page only as their own review.</p>
+      <p class="fine">When a player appeals an answer, Accept and Reject appear beside it here and under Appeals on your home page. You decide, not the Moderator.</p>
       <div class="actions"><button class="btn ghost" id="hback">Back to the quiz</button></div>
     </section>
     <ol class="review">${qs.map((q, k) => qCard(q, k, `<div class="ans">${ansHtml(q)}</div>${list.length ? `<ul class="mod-rows">${list.map(a => row(a, k)).join("")}</ul>` : ""}`)).join("")}</ol>
     <div class="actions center"><button class="btn" id="hback2">Back to the quiz</button></div>`;
   document.getElementById("hback").onclick = document.getElementById("hback2").onclick = () => hostedResults(h.id);
-  window.scrollTo(0, 0);
+  wireRules(h.host, () => hostAnswers(hid, true));
+  window.scrollTo(0, keepScroll ? y : 0);
 }
 // the sign-in page for a quiz link: any name (crew names use their own PIN) and a 4-digit PIN
 function guestPick() {
@@ -1386,7 +1419,7 @@ async function modHome() {
     <section class="hero">
       <div class="kicker">Moderator</div>
       <h1>The judge's bench.</h1>
-      <p class="lede">You don't play. Decide appeals, and open any quiz to see everyone's answers and mark one right or wrong.</p>
+      <p class="lede">You don't play. Decide appeals, and open any quiz to see everyone's answers and mark one right or wrong. Appeals on a hosted quiz go to its host.</p>
     </section>
     ${judgeList(appeals, MOD) || `<section><h2>Appeals to judge</h2><p class="muted">No appeals waiting.</p></section>`}
     <section id="modplay"><h2>Games</h2><p class="muted">Loading…</p></section>
@@ -1400,11 +1433,7 @@ async function modHome() {
           <span class="v-go">Answers →</span></button></li>`;
       }).join("")}</ul>
     </section>`;
-  $app.querySelectorAll("[data-rule]").forEach(b => b.onclick = async () => {
-    b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = true);
-    try { await store.rule(b.dataset.id, b.dataset.rule, MOD); modHome(); }
-    catch (e) { alertBox(`Couldn't save that (${e.code || e.message}).`); b.closest(".judge").querySelectorAll("button").forEach(x => x.disabled = false); }
-  });
+  wireRules(MOD, modHome);
   $app.querySelectorAll("[data-q]").forEach(b => b.onclick = () => modQuiz(quizzes[+b.dataset.q]));
   modPlay(all);
 }
