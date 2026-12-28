@@ -363,6 +363,7 @@ body[data-page="play"] .top { position: static; }
 .judge { padding: 22px 0; border-top: 1px solid var(--rule); max-width: 820px; }
 .j-who { color: var(--ink-2); }
 .judge .appeal { margin-top: 4px; }
+.claim-q { margin: 0 0 8px; color: var(--ink); }
 .mod-rows { margin-top: 14px; border-top: 1px solid var(--rule); }
 .mod-row { display: grid; grid-template-columns: 84px 1fr; gap: 0 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 .mod-p { font-weight: 700; grid-row: span 3; }

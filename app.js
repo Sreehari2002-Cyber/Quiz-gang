@@ -320,9 +320,29 @@ function pinScreen(p) {
 const GRANTS = [
   { attempt: "set-1-Nadeem", k: 8, note: "Indus treaty" },   // 13 Dec, Indus Waters Treaty
 ];
-const grantsFor = appeals => [...appeals, ...GRANTS.filter(g => !appeals.some(x => x.attempt === g.attempt && x.k === g.k))
-  .map(g => ({ ...g, id: `grant-${g.attempt}-${g.k}`, status: "accepted", by: "Sreehari", grant: true }))];
-function withAppeals(at, appeals) {
+const grantsFor = list => { const appeals = list.filter(x => !x.own); return [...appeals, ...GRANTS.filter(g => !appeals.some(x => x.attempt === g.attempt && x.k === g.k))
+  .map(g => ({ ...g, id: `grant-${g.attempt}-${g.k}`, status: "accepted", by: "Sreehari", grant: true }))]; };
+// "My answer is wrong": a player gives up the points of an answer the checker let through. Nobody decides it; it counts at once.
+// These sit in the appeals collection with own: true (the Firestore rules let a player create one there, only in their own name).
+// box = which answer box of a question with several answers (null = the whole question), of = how many of them were right.
+const claimsFrom = list => list.filter(x => x.own);
+const claimedBoxes = (at, k) => (at.claimed || []).filter(c => c.k === k).map(c => c.box);
+function withClaims(at, appeals, claims) {
+  // the Moderator or host accepting an appeal made after the claim puts the points back
+  const mine = claims.filter(c => c.attempt === at.id && c.player === at.player && at.pts && at.pts[c.k] > 0
+    && !appeals.some(x => x.attempt === at.id && x.k === c.k && x.status === "accepted" && x.decided > c.ts));
+  if (!mine.length) return at;
+  const ok = [...at.ok], pts = [...at.pts];
+  for (const k of new Set(mine.map(c => c.k))) {
+    const cs = mine.filter(c => c.k === k), whole = cs.some(c => c.box == null);
+    ok[k] = false;
+    pts[k] = whole ? 0 : Math.round(at.pts[k] * Math.max(0, 1 - cs.length / cs[0].of) * 10) / 10;
+  }
+  return { ...at, ok, pts, claimed: mine, base: at, score: Math.round(pts.reduce((s, v) => s + v, 0) * 10) / 10 };
+}
+// base = the attempt before its claims, so going over it again starts from the same place
+const withAppeals = (at, appeals, claims) => { const a = withRulings(at.base || at, appeals); return withClaims(a, appeals, claims); };
+function withRulings(at, appeals) {
   const won = appeals.filter(x => x.attempt === at.id && x.status === "accepted" && !at.ok[x.k]);
   const unpaid = at.pts ? at.ok.map((o, k) => o && !at.pts[k] ? k : -1).filter(k => k >= 0) : [];
   if ((!won.length && !unpaid.length) || !at.pts) return at;
@@ -1027,7 +1047,7 @@ async function playTimed(at) {
 }
 
 const othersLine = (list, skip) => {
-  const s = (list || []).filter(a => a !== skip && a.cur >= 0).sort((x, y) => total(y) - total(x))
+  const s = (list || []).filter(a => !(skip && a.id === skip.id) && a.cur >= 0).sort((x, y) => total(y) - total(x))
     .map(a => `${esc(dn(a.player))} <b>${total(a)}</b>`).join(" · ");
   return s ? `<p class="fine">Crew: ${s}</p>` : "";
 };
@@ -1042,13 +1062,14 @@ const qCard = (q, k, body, cls = "") => `<li class="rev ${cls}">
 const mixedCats = qs => new Set(qs.map(q => q.c)).size > 1;
 const qCards = (qs, body, cls = () => "") => { const lab = mixedCats(qs); return `<ol class="review">${qs.map((q, k) => qCard(lab ? q : { ...q, c: "" }, k, body(q, k), cls(k))).join("")}</ol>`; };
 // what a player typed in the boxes of a question with several answers, each one coloured right or wrong
-const saidHtml = (g, parts, one) => !parts || !String(g).includes(" | ") ? `<b>${esc(saidText(g))}</b>`
-  : String(g).split(" | ").map(x => { const v = x.trim(), hit = v && parts.some(p => partHits(v, [p], one)[0]); return v ? `<b class="${hit ? "hit-t" : "miss-t"}">${esc(v)}<span class="sr"> (${hit ? "right" : "wrong"})</span></b>` : "<b>–</b>"; }).join(", ");
+const saidHtml = (g, parts, one, claimed = []) => !parts || !String(g).includes(" | ") ? `<b>${esc(saidText(g))}</b>`
+  : String(g).split(" | ").map((x, j) => { const v = x.trim(), hit = v && !claimed.includes(j) && !claimed.includes(null) && parts.some(p => partHits(v, [p], one)[0]); return v ? `<b class="${hit ? "hit-t" : "miss-t"}">${esc(v)}<span class="sr"> (${hit ? "right" : "wrong"})</span></b>` : "<b>–</b>"; }).join(", ");
 const markerOf = at => at.mode === "hosted" ? checkLoose : check;
 // Right / Partly right / Wrong beside a player's answer, for the host and the Moderator
 const rowTag = (a, k, extra = "") => a.ok[k] ? `<span class="hit-t">Right · ${a.pts ? a.pts[k] : MAX_PTS} pts${extra}</span>`
   : a.given[k] && a.pts && a.pts[k] > 0 ? `<span class="half-t">Partly right · ${a.pts[k]} pts${extra}</span>`
   : `<span class="miss-t">${a.given[k] ? "Wrong" : "No answer"}</span>`;
+const claimTag = (a, k) => claimedBoxes(a, k).length ? ` <span class="muted">· player marked it wrong</span>` : "";
 const backBtns = () => {
   document.querySelectorAll(".back").forEach(b => b.onclick = home);
 };
@@ -1102,19 +1123,43 @@ function judgeList(appeals, p) {
     </section>` + mineHtml;
 }
 
-async function review(at, qs, list) {
+async function review(at, qs, list, stay = false) {
   header();
   document.body.dataset.page = "review";
   if (!at) return home();
-  loading();
+  const y = window.scrollY;
+  if (!stay) loading();
   let appeals = [];
   [qs, appeals] = await Promise.all([qs || quizQuestions(at), store.appeals().catch(() => [])]);
+  const claims = claimsFrom(appeals);
+  // a claim just made here counts even if this read missed it
+  if (stay) for (const c of stay) if (!claims.some(x => x.id === c.id)) claims.push(c);
   appeals = grantsFor(appeals);
-  at = withAppeals(at, appeals);
+  at = withAppeals(at, appeals, claims);
   const mineAp = k => appeals.find(x => x.attempt === at.id && x.k === k);
   const canAppeal = at.done && at.player === me() && at.pts;
-  const apLine = (k, g) => {
-    const x = mineAp(k);
+  // "My answer is wrong": one button, or one per right answer when the question had several boxes
+  const rightBoxes = (k, g) => {
+    const parts = partsFor(at, qs[k]), said = String(g).split(" | ").map(x => x.trim());
+    if (!parts || said.length < 2 || (at.base || at).pts[k] === 0) return null;
+    const right = said.map((v, j) => v && partHits(v, parts, markerOf(at)).some(Boolean) ? j : -1).filter(j => j >= 0);
+    return right.length > 1 && right.length === partHits(g, parts, markerOf(at)).filter(Boolean).length ? right.map(j => ({ j, v: said[j], of: right.length })) : null;
+  };
+  const claimLine = (k, g) => {
+    const gone = claimedBoxes(at, k), lost = gone.length ? Math.round((at.base.pts[k] - at.pts[k]) * 10) / 10 : 0;
+    const done = gone.length ? `<div class="appeal ap-rejected">${at.player === me() ? "You" : esc(dn(at.player))} marked this ${at.pts[k] > 0 ? "partly " : ""}wrong · ${lost} pts taken off</div>` : "";
+    // each claim is made once: after an appeal has put its points back, that decision stands
+    const settled = !gone.length && claims.some(c => c.attempt === at.id && c.k === k);
+    if (!canAppeal || !g || !(at.pts[k] > 0) || settled) return done;
+    const boxes = rightBoxes(k, g);
+    return done + `<div class="appeal claim">${boxes ? boxes.filter(b => !gone.includes(b.j)).map(b => `<button class="btn ghost small" data-claim="${k}" data-box="${b.j}" data-of="${b.of}">"${esc(b.v)}" is wrong</button>`).join(" ")
+      : `<button class="btn ghost small" data-claim="${k}">My answer is wrong</button>`}</div>`;
+  };
+  const apLine = (k, g) => claimLine(k, g) + rulingLine(k, g);
+  const rulingLine = (k, g) => {
+    // an accepted appeal the player has since marked wrong no longer stands
+    const x = claimedBoxes(at, k).length && (mineAp(k) || {}).status === "accepted" ? { hide: true } : mineAp(k);
+    if (x && x.hide) return "";
     if (x && x.grant) return x.as ? "" : `<div class="appeal ap-accepted">Marked right by Sreehari</div>`;
     if (x && x.mod && x.status === "accepted") return `<div class="appeal ap-accepted">Marked right by the moderator</div>`;
     if (x && x.mod && x.status === "rejected") return `<div class="appeal ap-rejected">Marked wrong by the moderator</div>`;
@@ -1131,19 +1176,42 @@ async function review(at, qs, list) {
       <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>`, { art: at.mode !== "hosted", cls: "compact" })}
     ${qCards(qs, (q, k) => {
       const g = at.given[k];
-      const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts, markerOf(at)) : null, nh = hits ? hits.filter(Boolean).length : 0;
+      const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts, markerOf(at)) : null, gone = claimedBoxes(at, k);
+      const nh = !hits || gone.includes(null) ? 0 : Math.max(0, hits.filter(Boolean).length - gone.length);
       const verdict = hits && nh && !at.ok[k]
         ? `<span class="half-t">${nh} of ${parts.length} parts right · ${at.pts[k]} pts${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : at.ok[k]
         ? `<span class="hit-t">Correct${at.pts ? ` · ${at.pts[k]} pts` : ""}${at.secs && at.secs[k] != null ? ` · ${took(at.secs[k])}` : ""}</span>`
         : `<span class="miss-t">${g ? "Wrong" : "No answer"}${at.secs && at.secs[k] != null && g ? ` · ${took(at.secs[k])}` : ""}</span>`;
-      return `<div class="given">${verdict}<span class="you">${g ? `You said ${saidHtml(g, parts, markerOf(at))}` : ""}</span></div>
+      return `<div class="given">${verdict}<span class="you">${g ? `You said ${saidHtml(g, parts, markerOf(at), gone)}` : ""}</span></div>
         ${ansBlock(q)}${apLine(k, g)}`;
     }, k => at.ok[k] ? "ok" : "no")}
     <div class="actions center"><button class="btn back" id="back2">${guestHid ? "Back to the quiz" : "Back to the deck"}</button></div>`;
   backBtns();
   const shb = document.getElementById("share");
   if (shb) shb.onclick = () => shareResult(at);
+  $app.querySelectorAll("[data-claim]").forEach(b => b.onclick = () => {
+    const line = b.parentElement, was = [...line.children], k = +b.dataset.claim, q = qs[k];
+    const box = b.dataset.box == null ? null : +b.dataset.box, of = +b.dataset.of || 1;
+    const off = Math.round((at.base || at).pts[k] / of * 10) / 10;
+    line.innerHTML = `<p class="claim-q">Mark it wrong? ${off} points come off straight away.</p><button class="btn small" data-yes>Yes, mark it wrong</button> <button class="btn ghost small" data-no>Cancel</button>`;
+    line.querySelector("[data-no]").onclick = () => { line.replaceChildren(...was); b.focus(); };
+    const yes = line.querySelector("[data-yes]");
+    yes.focus();
+    yes.onclick = async () => {
+      yes.disabled = true;
+      let c;
+      try {
+        c = await store.claim({ attempt: at.id, k, box, of, player: at.player, ...(isGuest(at.player) ? { name: dn(at.player) } : {}), given: at.given[k], q: q.q, a: q.a, label: atLabel(at) });
+      } catch (e) {
+        yes.disabled = false;
+        line.querySelector(".claim-q").textContent = `Couldn't save that (${e.code || e.message}). Try again.`;
+        return;
+      }
+      review(at, qs, list, [...(stay || []), c]);
+    };
+  });
+  if (stay) window.scrollTo(0, y);
   $app.querySelectorAll("[data-appeal]").forEach(b => b.onclick = async () => {
     const k = +b.dataset.appeal, q = qs[k];
     b.disabled = true;
@@ -1387,9 +1455,10 @@ async function loadAll() {
   let [all, weeks, appeals, nm] = await Promise.all([store.attempts(), loadSpecials(), store.appeals().catch(() => []), loadNames()]);
   all = await Promise.all(all.map(closeLate));
   const hosted = await loadHosted(all);
+  const claims = claimsFrom(appeals);
   appeals = grantsFor(appeals);
   for (const a of all) if (a.name && isGuest(a.player)) NAMES[a.player] = a.name;
-  return { all: all.map(a => withAppeals(applyParts(applyFlat(gradeHosted(a, hosted, nm))), appeals)), raw: all, weeks, appeals, hosted };
+  return { all: all.map(a => withAppeals(applyParts(applyFlat(gradeHosted(a, hosted, nm))), appeals, claims)), raw: all, weeks, appeals, hosted };
 }
 // ---------- hosted quizzes: anyone in the crew sets one for the others ----------
 // Questions live in Firestore hosted/{id}; the answers sit in hostedKeys/{id}, which the rules only let
@@ -1585,7 +1654,7 @@ async function hostAnswers(hid, keepScroll = false) {
     const x = answered && a.done ? appeals.find(x => x.attempt === a.id && x.k === k) : null;
     const btn = (rule, text, cls) => `<button class="${cls}" data-rule="${rule}" data-id="${esc(x.id)}">${text}</button>`;
     let tag = !answered ? `<span class="muted">${a.sheet ? "still playing" : "not answered yet"}</span>`
-      : rowTag(a, k, a.secs && a.secs[k] != null ? ` · ${a.secs[k]} s` : "");
+      : rowTag(a, k, a.secs && a.secs[k] != null ? ` · ${a.secs[k]} s` : "") + (a.done ? claimTag(a, k) : "");
     let acts = "";
     if (x && x.status === "open") {
       tag += ` <span class="ap-open">· appealed</span>`;
@@ -1594,7 +1663,7 @@ async function hostAnswers(hid, keepScroll = false) {
       tag += ` <span class="muted">· appeal ${x.status} by ${esc(x.by)}</span>`;
       acts = x.status === "accepted" ? btn("rejected", "Reject instead", "link") : btn("accepted", "Accept instead", "link");
     }
-    return `<li class="mod-row"><span class="mod-p">${esc(dn(a.player))}</span><span class="mod-g">${answered && g ? saidHtml(g, partsFor(a, qs[k]), markerOf(a)).replace(/^<b>(.*)<\/b>$/s, "$1") : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${acts}</span></li>`;
+    return `<li class="mod-row"><span class="mod-p">${esc(dn(a.player))}</span><span class="mod-g">${answered && g ? saidHtml(g, partsFor(a, qs[k]), markerOf(a), claimedBoxes(a, k)).replace(/^<b>(.*)<\/b>$/s, "$1") : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${acts}</span></li>`;
   };
   $app.innerHTML = `
     <section class="hero">
@@ -2032,14 +2101,14 @@ async function modQuiz(quiz) {
   const row = (a, k) => {
     const g = a.given[k], answered = a.done || k < a.cur, x = ruling(a, k), was = rawOf(a.id).ok[k];
     let tag = !answered ? `<span class="muted">${a.sheet ? "still playing" : "not answered yet"}</span>`
-      : rowTag(a, k);
+      : rowTag(a, k) + claimTag(a, k);
     if (x && x.status === "open") tag += ` <span class="ap-open">· appealed</span>`;
     if (x && x.status === "accepted" && !was) tag += ` <span class="muted">· marked right by ${esc(x.by)}</span>`;
     // mark a wrong answer right, or undo that; answers the grader itself marked right stay right
-    const btn = !a.done || was || (x && x.grant) ? ""
+    const btn = !a.done || (was && !claimedBoxes(a, k).length) || (x && x.grant) ? ""
       : a.ok[k] ? `<button class="link" data-mark="rejected" data-a="${esc(a.id)}" data-k="${k}">Undo</button>`
       : g ? `<button class="btn ghost small" data-mark="accepted" data-a="${esc(a.id)}" data-k="${k}">Mark right</button>` : "";
-    return `<li class="mod-row"><span class="mod-p">${esc(a.player)}</span><span class="mod-g">${g ? saidHtml(g, partsFor(a, qs[k]), markerOf(a)).replace(/^<b>(.*)<\/b>$/s, "$1") : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${btn}</span></li>`;
+    return `<li class="mod-row"><span class="mod-p">${esc(a.player)}</span><span class="mod-g">${g ? saidHtml(g, partsFor(a, qs[k]), markerOf(a), claimedBoxes(a, k)).replace(/^<b>(.*)<\/b>$/s, "$1") : "–"}</span><span class="mod-t">${tag}</span><span class="mod-b">${btn}</span></li>`;
   };
   $app.innerHTML = `
     <section class="hero">

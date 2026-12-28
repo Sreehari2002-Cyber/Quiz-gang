@@ -60,7 +60,7 @@ def docs(coll):
         token = d.get("nextPageToken")
         if not token: return out
 
-def score(at, accepted):
+def score(at, accepted, claims=()):
     """Same rule as the site: accepted appeals and hand grants pay the points their time earned."""
     if not at.get("pts"): return (at.get("score") or 0) * MAX_PTS, sum(1 for o in at.get("ok", []) if o)
     ok, pts, secs = list(at["ok"]), list(at["pts"]), at.get("secs") or []
@@ -69,6 +69,10 @@ def score(at, accepted):
     for k in range(len(ok)):
         if ok[k] and (flat or not pts[k]): pts[k] = t(k)
         if not ok[k] and (at["id"], k) in accepted: ok[k] = True; pts[k] = t(k)
+    for k in {int(c["k"]) for c in claims}:  # answers the player marked wrong themselves
+        cs = [c for c in claims if int(c["k"]) == k]
+        whole = any(c.get("box") is None for c in cs)
+        ok[k] = False; pts[k] = 0 if whole else round(pts[k] * max(0, 1 - len(cs) / cs[0]["of"]), 1)
     return sum(pts), sum(1 for o in ok if o)
 
 def send(to, subject, body):
@@ -97,11 +101,14 @@ def main():
     if day < 0: print("No finished quiz yet."); return
     date = time.strftime("%a %d %b", time.gmtime(DAY0 + day * 86400 + 5.5 * 3600))
     s = set_of(day)
-    accepted = {(a.get("attempt"), int(a.get("k", -1))) for a in docs("appeals") if a.get("status") == "accepted"} | set(GRANTS)
+    appeals = docs("appeals")
+    accepted = {(a.get("attempt"), int(a.get("k", -1))) for a in appeals if a.get("status") == "accepted"} | set(GRANTS)
+    decided = {(a["attempt"], int(a["k"])): a.get("decided") or 0 for a in appeals if a.get("status") == "accepted"}
+    claims = [c for c in appeals if c.get("own") and not decided.get((c["attempt"], int(c["k"])), 0) > c["ts"]]
     played = {}
     for at in docs("attempts"):
         if at.get("mode") == "daily" and at.get("set") == s and at.get("day") == day and at.get("player") in PLAYERS and at.get("cur", -1) >= 0:
-            played[at["player"]] = score(at, accepted)
+            played[at["player"]] = score(at, accepted, [c for c in claims if c["attempt"] == at["id"] and c["player"] == at["player"]])
     rank = sorted(played.items(), key=lambda x: (-x[1][0], -x[1][1]))
     place = {p: 1 + sum(1 for _, (q, _) in rank if q > pts) for p, (pts, n) in rank}  # equal points share a place
     podium = "\n".join(f"  {ordinal(place[p])}  {p}  {pts} points ({n}/10 right)" for p, (pts, n) in rank if place[p] <= 3) or "  Nobody played."
