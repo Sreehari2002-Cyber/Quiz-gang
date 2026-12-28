@@ -1404,6 +1404,10 @@ const HOSTED_FIX = {
   // "Words of 2026" Q9: the question gave the answer away ("commonly expressed as P(doom)")
   FUc6ryBjEC9cwfahDclw: { 8: "Which term refers to the estimated probability of artificial intelligence causing the collapse of human civilisation and featured on Collins Dictionary's 2026 Word of the Year shortlist?" },
 };
+// hosted answers the checker let through that the host has marked wrong (the player can still appeal)
+const HOSTED_WRONG = [
+  { attempt: "h-AiVI3xam12MpBvREWU0k-Ameen", k: 5 },   // 28 Dec, "Persephone Tower"
+];
 async function loadHosted(attempts = []) {
   const list = await store.hostedList().catch(() => []), p = me();
   for (const h of list) for (const [k, q] of Object.entries(HOSTED_FIX[h.id] || {})) if (h.qs[k]) h.qs[k] = { ...h.qs[k], q, fmt: null };
@@ -1442,6 +1446,7 @@ function gradeHosted(a, hosted, nm) {
   const items = a.given.map((_, k) => keyItem(h, k));
   const hits = a.given.map((g, k) => g && items[k].parts ? partHits(g, items[k].parts, checkLoose) : null);
   const ok = a.given.map((g, k) => hits[k] ? hits[k].every(Boolean) : !!g && checkLoose(g, items[k]));
+  for (const x of HOSTED_WRONG) if (x.attempt === a.id) { ok[x.k] = false; hits[x.k] = null; }
   const secs = k => a.secs && a.secs[k] != null ? a.secs[k] : SECONDS;
   const pts = ok.map((o, k) => hits[k] ? partPts(a, secs(k), hits[k]) : o ? worthOf(a, secs(k)) : 0);
   return { ...a, ok, pts, score: Math.round(pts.reduce((x, y) => x + y, 0) * 10) / 10 };
