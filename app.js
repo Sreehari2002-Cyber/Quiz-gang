@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261227a";
-import { check, norm, lev } from "./grade.js?v=20261227a";
+import { openStore } from "./store.js?v=20261228a";
+import { check, norm, lev } from "./grade.js?v=20261228a";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals and can see and mark everyone's answers
@@ -16,13 +16,18 @@ const pointsFor = secs => Math.max(0, MAX_PTS - Math.max(0, Math.ceil((secs - FU
 // quizzes saved before speed scoring stored the number correct, so count those as 10 each
 const total = a => a.pts ? (a.score || 0) : (a.score || 0) * MAX_PTS;
 const outOf = a => a.n * MAX_PTS;
-// From Sun 27 Dec 2026 (day 14) the daily quiz has one 10-minute clock for the whole set, to spend as the player
-// likes, and a right answer is worth 10 points however long it took. Earlier daily sets keep their speed points;
-// Paisa Vasooli and hosted quizzes still use a clock per question.
-const FLAT_FROM = 14, SET_SECS = 600;
-const flat = at => !!at && at.mode === "daily" && at.day >= FLAT_FROM;
-// seconds left on a set's clock; it starts with the first question and keeps running if the page is closed
-const setLeft = at => SET_SECS - Math.max(0, Date.now() - (at.t0 || at.ts)) / 1000;
+// One clock for the whole quiz, 1 minute per question (10 questions = 10 minutes), to spend as the player likes, and a
+// right answer is worth 10 points however long it took. Daily sets have this from Sun 27 Dec 2026 (day 14), Paisa Vasooli
+// from Sun 3 Jan 2027 (day 21), hosted quizzes when started from 28 Dec 2026, 1:30 PM IST. Older ones keep their speed points.
+const FLAT_FROM = 14, SP_FLAT_FROM = 21, HOSTED_FLAT_FROM = Date.UTC(2026, 11, 28, 8, 0);
+const flat = at => !!at && (at.mode === "daily" ? at.day >= FLAT_FROM : at.mode === "special" ? at.day >= SP_FLAT_FROM
+  : at.mode === "hosted" && at.ts >= HOSTED_FLAT_FROM);
+const setSecs = n => n * 60;
+const mins = n => `${n} minute${n === 1 ? "" : "s"}`;
+// seconds left on a quiz's clock; it starts with the first question and keeps running if the page is closed
+const setLeft = at => setSecs(at.n) - Math.max(0, Date.now() - (at.t0 || at.ts)) / 1000;
+const clockNote = at => !at || at.done || at.cur < 0 || !flat(at) ? "" : `<p class="fine">${setLeft(at) > 0
+  ? `Your clock is still running: ${mmss(Math.ceil(setLeft(at)))} left when this page loaded.` : `Your ${mins(at.n)} ${at.n === 1 ? "is" : "are"} up. Continue to see your score.`}</p>`;
 const took = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s`;
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const $app = document.getElementById("app");
@@ -113,10 +118,10 @@ function partHits(given, parts) {
 const EXTRA_FROM = 4, EXTRA_SECS = 30;
 const limitFor = (at, q) => partsFor(at, q) && at.day >= EXTRA_FROM ? SECONDS + EXTRA_SECS : SECONDS;
 const ptsIn = (secs, lim = SECONDS) => pointsFor(secs * SECONDS / lim);
-// what a fully right answer to a question earned: always 10 on the 10-minute sets, else by speed
+// what a fully right answer to a question earned: always 10 with one clock for the quiz, else by speed
 const worthOf = (at, secs, lim = SECONDS) => flat(at) ? MAX_PTS : ptsIn(secs, lim);
 const partPts = (at, secs, hits, lim = SECONDS) => Math.round(worthOf(at, secs, lim) * hits.filter(Boolean).length / hits.length * 10) / 10;
-// a page left open from before the change may have saved speed points for a 10-minute set
+// a page left open from before the change may have saved speed points
 const applyFlat = a => {
   if (!flat(a) || !a.pts) return a;
   const pts = a.ok.map((o, k) => o ? MAX_PTS : a.pts[k]);
@@ -395,7 +400,7 @@ async function home() {
       <div class="actions"><button class="btn" id="mine">Review your answers</button><button class="btn ghost" id="share-today">Share on WhatsApp</button></div>`;
   else hero = `<h1>Ten questions.<br>One attempt.</h1>
       <div class="actions"><button class="btn" id="${mineToday ? "resume" : "go"}">${mineToday ? "Continue today's set" : "Begin today's set"}</button></div>
-      ${mineToday && mineToday.cur >= 0 && flat(mineToday) ? `<p class="fine">${setLeft(mineToday) > 0 ? `Your clock is still running: ${mmss(Math.ceil(setLeft(mineToday)))} left when this page loaded.` : "Your 10 minutes are up. Continue to see your score."}</p>` : ""}`;
+      ${clockNote(mineToday)}`;
 
   // Paisa Vasooli: the current (or next) special, its table and the finished ones
   const spAtt = all.filter(special);
@@ -415,10 +420,10 @@ async function home() {
       : st === "soon" ? `<p class="fine">Opens ${fmtIST(SP_OPEN(live.day))}.</p>`
       : mine && mine.done ? `<div class="score"><span class="score-n">${total(mine)}</span><span class="score-of">/ ${outOf(mine)} points</span></div>
           <div class="actions"><button class="btn ghost" id="sp-mine">Review your answers</button></div>`
-      : `<div class="actions"><button class="btn" id="${mine ? "sp-resume" : "sp-go"}">${mine ? `Continue ${SPECIAL}` : `Begin ${SPECIAL}`}</button></div>`;
+      : `<div class="actions"><button class="btn" id="${mine ? "sp-resume" : "sp-go"}">${mine ? `Continue ${SPECIAL}` : `Begin ${SPECIAL}`}</button></div>${clockNote(mine)}`;
     spHero = poster("pv", `<div class="kicker">${dayDate(live.day)} to ${fmtIST(SP_CLOSE(live.day)).split(",")[0]}</div>
       <h1 class="special-t">${SPECIAL}</h1>
-      <p class="lede">${live.title ? esc(live.title) + ". " : ""}${live.n} questions written by the gang. One attempt${st === "open" ? `, closes <b>${fmtIST(SP_CLOSE(live.day))}</b>` : ""}.</p>
+      <p class="lede">${live.title ? esc(live.title) + ". " : ""}${live.n} questions written by the gang. ${live.day >= SP_FLAT_FROM ? `${mins(live.n)} for the whole quiz, 10 points for every right answer. ` : ""}One attempt${st === "open" ? `, closes <b>${fmtIST(SP_CLOSE(live.day))}</b>` : ""}.</p>
       ${btn}
       ${st === "open" ? othersLine(spOf(live).filter(a => a.done), mine) : ""}`);
   }
@@ -468,7 +473,7 @@ async function home() {
       ${hero}`)}
     <section class="brief">
       <ul class="rules">
-        ${d >= FLAT_FROM ? `<li><b>${SET_SECS / 60} min</b> for the whole set, spent as you like. The clock keeps running if you leave</li>
+        ${d >= FLAT_FROM ? `<li><b>${setSecs(PER_QUIZ) / 60} min</b> for the whole set, spent as you like. The clock keeps running if you leave</li>
         <li><b>10 pts</b> for every right answer, however long it takes</li>` : `<li><b>${SECONDS} s</b> per question</li>
         <li><b>10 pts</b> if right within 30 s, then 1 less every 5 s</li>`}
         <li><b>Spelling</b> forgiven, surnames accepted</li>
@@ -734,19 +739,19 @@ async function play(at) {
   const score = () => Math.round(pts.reduce((s, x) => s + x, 0) * 10) / 10;
 
   const next = async () => {
-    const timeUp = isFlat && t0 && i < at.n && setLeft({ t0 }) <= 0;
+    const timeUp = isFlat && t0 && i < at.n && setLeft({ t0, n: at.n }) <= 0;
     if (timeUp) for (; i < at.n; i++) { given[i] = ""; ok[i] = false; pts[i] = 0; }
     if (i >= at.n) {
       await store.update(at.id, { given, ok, pts, secs, lim, score: score(), done: true, cur: at.n - 1 });
-      if (at.mode === "hosted") return hostedResults(at.hid, true);
-      await review({ ...at, given, ok, pts, secs, lim, score: score(), done: true }, qs);
-      if (timeUp) alertBox("Time's up: your 10 minutes are over. Questions you didn't reach count as unanswered.");
+      if (at.mode === "hosted") await hostedResults(at.hid, true);
+      else await review({ ...at, given, ok, pts, secs, lim, score: score(), done: true }, qs);
+      if (timeUp) alertBox(`Time's up: your ${mins(at.n)} ${at.n === 1 ? "is" : "are"} over. Questions you didn't reach count as unanswered.`);
       return;
     }
     const q = qs[i], parts = partsFor(at, q);
     if (isFlat && !t0) t0 = Date.now();
     await store.update(at.id, { cur: i, given, ok, pts, secs, lim, score: score(), ...(isFlat ? { t0 } : {}) });
-    const LIM = isFlat ? SET_SECS : limitFor(at, q); lim[i] = LIM;
+    const LIM = isFlat ? setSecs(at.n) : limitFor(at, q); lim[i] = LIM;
     const end = isFlat ? t0 + LIM * 1000 : Date.now() + LIM * 1000;
     const clock = s => isFlat ? mmss(s) : s;
     $app.innerHTML = `
@@ -1112,7 +1117,7 @@ function gradeHosted(a, hosted, nm) {
   const h = hosted.find(x => x.id === a.hid);
   if (!h || !h.keys) return { ...a, pending: true };
   const ok = a.given.map((g, k) => !!g && checkLoose(g, keyItem(h, k)));
-  const pts = ok.map((o, k) => o ? pointsFor(a.secs && a.secs[k] != null ? a.secs[k] : SECONDS) : 0);
+  const pts = ok.map((o, k) => o ? worthOf(a, a.secs && a.secs[k] != null ? a.secs[k] : SECONDS) : 0);
   return { ...a, ok, pts, score: pts.reduce((x, y) => x + y, 0) };
 }
 async function hostedQuestions(hid) {
@@ -1195,7 +1200,8 @@ async function hostedResults(hid, justDone = false) {
     <section class="hero">
       <div class="kicker">Hosted by ${esc(h.host)} · ${h.qs.length} questions · ${st === "soon" ? `opens ${fmtAt(h.open)}` : closed ? `closed ${fmtAt(h.close)}` : `closes ${fmtAt(h.close)}`}</div>
       <h1>${esc(h.title)}</h1>
-      ${canPlay && !mineRaw ? `<p class="lede">${SECONDS} seconds a question. Type your answer: spelling slips are fine, and a surname is enough for a person. Faster right answers score more (10 points within 30 s). One try.</p>` : ""}
+      ${canPlay && !mineRaw ? `<p class="lede">${mins(h.qs.length)} for the whole quiz, spent as you like; the clock keeps running if you leave. Every right answer earns 10 points. Type your answer: spelling slips are fine, and a surname is enough for a person. One try.</p>` : ""}
+      ${canPlay ? clockNote(mineRaw) : ""}
       ${st === "soon" ? `<p class="lede">It opens ${fmtAt(h.open)}. Come back then.</p>` : ""}
       <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn" id="hans">Everyone's answers</button><button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
       ${p === h.host ? `<p class="fine">Anyone with the link can play this quiz under their own name and PIN. They only see this quiz and its results. <span class="muted" id="hlinkt">${esc(quizLink(hid))}</span></p>` : ""}
@@ -1311,7 +1317,7 @@ function hostForm() {
     <section class="hero">
       <div class="kicker">Host a quiz</div>
       <h1>Set a quiz for the crew</h1>
-      <p class="lede small">60 seconds a question, points for speed, spelling forgiven, surnames accepted. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
+      <p class="lede small">One clock for the whole quiz, 1 minute per question (10 questions = 10 minutes), 10 points for every right answer, spelling forgiven, surnames accepted. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
     </section>
     <form id="hf" class="hform" autocomplete="off">
       <input class="hin" id="ht" placeholder="Title, e.g. Cricket World Cups" maxlength="60" required>
