@@ -1,5 +1,5 @@
-import { openStore } from "./store.js?v=20261228d";
-import { check, norm, lev } from "./grade.js?v=20261228d";
+import { openStore } from "./store.js?v=20261228e";
+import { check, norm, lev } from "./grade.js?v=20261228e";
 
 const PLAYERS = ["Vahid", "Jameer", "Akhil", "Ameen", "Nadeem", "Sreehari"];
 // the Moderator doesn't play: they judge appeals (except on hosted quizzes, where the host does) and can see and mark everyone's answers
@@ -1617,11 +1617,13 @@ function hostForm() {
   header();
   const p = me(), now = Date.now();
   const qrow = k => `<li class="hrow" data-k="${k}">
-      <div class="kicker">Question ${k + 1}</div>
+      <div class="kicker"><span>Question ${k + 1}</span><button type="button" class="link" data-del aria-label="Remove question ${k + 1}">Remove</button></div>
       <div class="hcol">${rtHtml(`Question ${k + 1}`)}
         <label class="fine">Picture (optional) <input type="file" accept="image/*" data-f="img"></label>
-        <img class="hprev" hidden alt=""></div>
-      <div class="hcol"><input class="hin" data-f="a" placeholder="Answer" aria-label="Answer ${k + 1}">
+        <img class="hprev" hidden alt="">
+        <button type="button" class="link hnopic" hidden>Remove picture</button>
+        <div class="hslide" hidden></div></div>
+      <div class="hcol"><p class="hneed" hidden></p><input class="hin" data-f="a" placeholder="Answer" aria-label="Answer ${k + 1}">
         <input class="hin" data-f="alts" placeholder="Also accept (optional, commas)" aria-label="Also accept for question ${k + 1}">
         <div class="hmore"></div><div><button type="button" class="link" data-more>Add another answer</button> <span class="fine hsplit" hidden></span></div>
         <textarea class="hin" data-f="why" rows="4" maxlength="${WHY_MAX}" placeholder="Explanation (optional). Players see it with the answer after they finish." aria-label="Explanation ${k + 1}"></textarea></div>
@@ -1632,6 +1634,22 @@ function hostForm() {
       <div class="kicker">Host a quiz</div>
       <h1>Set a quiz for the crew</h1>
       <p class="lede small">Players see every question on one page, with 1 minute per question on one clock (10 questions = 10 minutes). 10 points for every right answer, spelling forgiven, surnames accepted. If a question asks for two or more things, add an answer for each and the points are split. You don't play your own quiz. Each player sees the right answers as soon as they finish.</p>
+    </section>
+    <section class="hup" id="hup">
+      <div class="hup-t">
+        <h2>Start from a file</h2>
+        <p>Upload your quiz as Word, PDF or PowerPoint. The questions, pictures and answers fill in below for you to check before you publish.</p>
+      </div>
+      <div class="hup-a"><button type="button" class="btn" id="hfile">Choose a file</button><span class="fine hup-drop">or drop it here</span>
+        <input type="file" id="hfi" accept=".docx,.pptx,.pdf,.docm,.pptm,.ppsx,.doc,.ppt" hidden></div>
+      <div class="hup-s" id="hups" role="status" hidden></div>
+      <details class="hup-h"><summary>What the file should look like</summary>
+        <ul>
+          <li>Word or PDF: number the questions and write "Answer:" under each one. A list of answers at the end, or a table with Question and Answer columns, works too.</li>
+          <li>PowerPoint: one question on a slide, with its answer on the next slide or lower on the same slide.</li>
+          <li>Put a picture with its question. Anything after "Explanation:" becomes the explanation.</li>
+          <li>The file is read on your device. Only the quiz you publish is saved.</li>
+        </ul></details>
     </section>
     <form id="hf" class="hform" autocomplete="off">
       <input class="hin" id="ht" placeholder="Title, e.g. Cricket World Cups" maxlength="60" required>
@@ -1666,24 +1684,39 @@ function hostForm() {
   const wire = li => {
     li.querySelector("[data-more]").onclick = () => addAnswer(li).focus();
     rtWire(li.querySelector(".rt"));
-    const f = li.querySelector('[data-f="img"]'), pv = li.querySelector(".hprev");
+    const f = li.querySelector('[data-f="img"]');
     f.onchange = async () => {
-      if (!f.files[0]) { imgs.delete(li); pv.hidden = true; return; }
-      try { const u = await shrink(f.files[0]); imgs.set(li, u); pv.src = u; pv.hidden = false; }
+      if (!f.files[0]) return setPic(li, "");
+      try { setPic(li, await shrink(f.files[0])); }
       catch (e) { alertBox("Couldn't read that picture."); f.value = ""; }
     };
+    li.querySelector(".hnopic").onclick = () => { f.value = ""; setPic(li, ""); };
+    li.querySelector("[data-del]").onclick = () => { imgs.delete(li); li.remove(); renumber(); };
+    li.addEventListener("input", e => { if (e.target.matches('[data-f="a"]')) need(li, ""); });
   };
+  const setPic = (li, u) => {
+    const pv = li.querySelector(".hprev");
+    if (u) { imgs.set(li, u); pv.src = u; } else { imgs.delete(li); pv.removeAttribute("src"); }
+    pv.hidden = li.querySelector(".hnopic").hidden = !u;
+  };
+  // what an uploaded file left for the host to fix in this question
+  const need = (li, text) => { const n = li.querySelector(".hneed"); n.textContent = text; n.hidden = !text; li.classList.toggle("needs", !!text); };
+  const renumber = () => [...document.getElementById("hqs").children].forEach((li, k) => {
+    li.dataset.k = k; li.querySelector(".kicker span").textContent = `Question ${k + 1}`;
+    li.querySelectorAll("[aria-label]").forEach(x => x.setAttribute("aria-label", x.getAttribute("aria-label").replace(/(question|answer|explanation) \d+/i, `$1 ${k + 1}`)));
+    answers(li);
+  });
   // put a ready-made question into a row (img is a data URL; parts, for several answers, is [{ a, alts }, ...] in place of a and alts)
   const fillRow = (li, { q = "", fmt = null, a = "", alts = [], parts = null, img = "", why = "" }) => {
     if (parts && parts.length) ({ a, alts = [] } = parts[0]);
     li.querySelector(".hmore").innerHTML = ""; answers(li);
     if (parts) parts.slice(1).forEach(x => addAnswer(li, x.a, x.alts || []));
-    const box = li.querySelector('[data-f="q"]'), pv = li.querySelector(".hprev");
+    const box = li.querySelector('[data-f="q"]');
     box.innerHTML = rich(q, fmt); rtEmpty(box);
     li.querySelector('[data-f="a"]').value = a;
     li.querySelector('[data-f="alts"]').value = alts.join(", ");
     li.querySelector('[data-f="why"]').value = why.slice(0, WHY_MAX);
-    if (img) { imgs.set(li, img); pv.src = img; pv.hidden = false; } else { imgs.delete(li); pv.hidden = true; }
+    setPic(li, img); need(li, "");
   };
   $app.querySelectorAll(".hrow").forEach(wire);
   const addRow = data => {
@@ -1691,7 +1724,9 @@ function hostForm() {
     if (k >= 30) return;
     ol.insertAdjacentHTML("beforeend", qrow(k)); wire(ol.lastElementChild);
     if (data) fillRow(ol.lastElementChild, data);
+    return ol.lastElementChild;
   };
+  wireUpload({ addRow, need, setPic, imgs, renumber });
   document.getElementById("hadd").onclick = () => addRow();
   document.getElementById("hf").onsubmit = async e => {
     e.preventDefault();
@@ -1723,6 +1758,107 @@ function hostForm() {
     try { await store.createHosted(quiz, keys); home(); }
     catch (e2) { sv.disabled = false; sv.textContent = "Publish quiz"; err.textContent = e2.code === "permission-denied" ? "Hosting isn't switched on yet. Ask Sreehari to publish the new Firestore rules." : `Couldn't publish (${e2.code || e2.message}).`; }
   };
+}
+// "Start from a file": import.js reads the questions out of a Word, PDF or PowerPoint file and they fill the host form
+const HOST_MAX = 30, HOST_BYTES = 760000;
+function wireUpload({ addRow, need, setPic, imgs, renumber }) {
+  const box = document.getElementById("hup"), fi = document.getElementById("hfi"), say = document.getElementById("hups"), btn = document.getElementById("hfile"), ol = document.getElementById("hqs");
+  let lib = null, turn = 0;
+  const show = (html, cls = "") => { say.className = `hup-s ${cls}`; say.innerHTML = html; say.hidden = !html; };
+  const busy = (text, part) => show(`<span>${esc(text)}</span><span class="hbar"><i style="width:${Math.round(part * 100)}%"></i></span>`, "busy");
+  const written = li => !!(rtRead(li.querySelector('[data-f="q"]')).q || imgs.get(li) || [...li.querySelectorAll('[data-f="a"], [data-f="why"]')].some(x => x.value.trim()));
+  btn.onclick = () => fi.click();
+  fi.onchange = () => { const f = fi.files[0]; fi.value = ""; if (f) open(f); };
+  box.ondragover = e => { e.preventDefault(); box.classList.add("over"); };
+  box.ondragleave = e => { if (!box.contains(e.relatedTarget)) box.classList.remove("over"); };
+  box.ondrop = e => { e.preventDefault(); box.classList.remove("over"); if (e.dataTransfer.files[0]) open(e.dataTransfer.files[0]); };
+  async function open(file) {
+    const my = ++turn; let quiz;
+    btn.disabled = true; busy(`Opening ${file.name}`, 0.02);
+    try {
+      lib = lib || await import("./import.js?v=20261228e");
+      quiz = await lib.readQuizFile(file, (text, part) => { if (my === turn) busy(text, part); });
+    } catch (e) {
+      if (my === turn) show(`<span>${esc(lib && e instanceof lib.QuizFileError ? e.message : `Couldn't read this file (${e.message}). Save it again and retry, or try a PDF of it.`)}</span>`, "bad");
+      return;
+    } finally { if (my === turn) btn.disabled = false; }
+    if (my !== turn || !document.contains(box)) return;
+    const n = quiz.items.length, filled = [...ol.children].filter(written).length;
+    if (n <= HOST_MAX && !filled) return fill(quiz, quiz.items, file, true);
+    // more than one quiz can hold, or questions already on the page: ask what to do
+    const room = HOST_MAX - filled;
+    show(`<b>${n} question${n === 1 ? "" : "s"} found in ${esc(file.name)}.</b>
+      <div class="hpick">
+        ${n > 1 ? `<label class="fine">Use <input class="hin" type="number" id="hpn" min="1" max="${Math.min(n, HOST_MAX)}" value="${Math.min(n, n > HOST_MAX ? 20 : n)}"></label>
+        <label class="fine">Which ones <select class="hin" id="hpw"><option value="row">In order, starting at</option><option value="mix">Picked at random</option></select></label>
+        <label class="fine" id="hpfl">Question <input class="hin" type="number" id="hpf" min="1" max="${n}" value="1"></label>` : ""}
+      </div>
+      <div class="actions">${filled ? `<button type="button" class="btn small" data-in="add"${room ? "" : " disabled"}>Add to my ${filled} question${filled === 1 ? "" : "s"}</button><button type="button" class="btn ghost small" data-in="new">Replace them</button>` : `<button type="button" class="btn small" data-in="new">Fill in the quiz</button>`}</div>
+      ${n > HOST_MAX || n > room ? `<p class="fine">A quiz holds up to ${HOST_MAX} questions.</p>` : ""}`, "pick");
+    const w = document.getElementById("hpw"), num = (id, lo, hi, d) => { const x = document.getElementById(id); return x ? Math.max(lo, Math.min(hi, Math.round(+x.value) || d)) : d; };
+    if (w) w.onchange = () => { document.getElementById("hpfl").hidden = w.value === "mix"; };
+    say.querySelectorAll("[data-in]").forEach(b => b.onclick = () => {
+      const fresh = b.dataset.in === "new", count = Math.min(num("hpn", 1, Math.min(n, HOST_MAX), 1), fresh ? HOST_MAX : room);
+      let list;
+      if (w && w.value === "mix") {
+        const ids = quiz.items.map((_, k) => k);
+        for (let k = ids.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [ids[k], ids[j]] = [ids[j], ids[k]]; }
+        list = ids.slice(0, count).sort((x, y) => x - y).map(k => quiz.items[k]);
+      } else { const from = num("hpf", 1, n, 1) - 1; list = quiz.items.slice(from, from + count); }
+      fill(quiz, list, file, fresh);
+    });
+  }
+  async function fill(quiz, list, file, fresh) {
+    const my = ++turn; btn.disabled = true;
+    try {
+      // several pictures share one quiz document, so they get smaller until they fit beside what is already there
+      const old = fresh ? 0 : [...imgs.values()].reduce((s, u) => s + u.length, 0), sizes = [[640, 0.66], [560, 0.6], [480, 0.55], [400, 0.5], [320, 0.45]];
+      const pics = [];
+      for (const [side, q] of sizes) {
+        for (let k = 0; k < list.length; k++) {
+          if (list[k].pics.length) busy(`Adding pictures, question ${k + 1} of ${list.length}`, k / list.length);
+          pics[k] = list[k].pics.length ? await lib.picture(list[k].pics, side, q) : "";
+          if (my !== turn || !document.contains(box)) return;
+        }
+        if (old + pics.reduce((s, u) => s + u.length, 0) < HOST_BYTES) break;
+      }
+      for (const li of [...ol.children]) if (fresh || !written(li)) { imgs.delete(li); li.remove(); }
+      renumber();
+      const slides = [];
+      let first = null, blank = 0, long = 0, lost = 0, media = list.filter(x => x.warn.includes("media")).length, got = 0;
+      list.forEach((x, k) => {
+        const li = addRow({ ...x, img: pics[k] });
+        if (!li) return;
+        if (pics[k]) got++; else if (x.pics.length) lost++;
+        const w = x.warn, parts = (x.parts || []).some(p => p.a.length > 70);
+        if (w.includes("answer")) { blank++; need(li, x.answerPics.length ? "The answer in the file is only a picture. Type it here." : "No answer found in the file. Type it here."); }
+        else if (w.includes("long") || parts) { long++; need(li, "Players have to type this answer, so shorten it. The rest can go in the explanation."); }
+        else if (!x.q) need(li, "This question had no words in the file. Add them on the left.");
+        if (w.includes("media")) need(li, `${li.querySelector(".hneed").textContent} The slide plays a video or sound, which a hosted quiz can't. Check that the question works without it.`.trim());
+        if (!pics[k] && x.pics.length) need(li, `${li.querySelector(".hneed").textContent} Its picture is in a format browsers can't show, so add it by hand.`.trim());
+        if (!li.querySelector(".hneed").hidden) first = first || li;
+        if (x.answerPics.length && (w.includes("answer") || !pics[k])) slides.push([li, x.answerPics]);
+      });
+      const t = document.getElementById("ht"); if (!t.value.trim() || fresh) t.value = quiz.title;
+      const bits = [blank && `${blank} need${blank === 1 ? "s" : ""} an answer`, long && `${long} ha${long === 1 ? "s" : "ve"} a long answer to shorten`, media && `${media} play${media === 1 ? "s" : ""} a video or sound`, lost && `${lost} picture${lost === 1 ? "" : "s"} couldn't be read`].filter(Boolean);
+      show(`<b>${list.length} question${list.length === 1 ? "" : "s"} filled in from ${esc(file.name)}${got ? `, ${got} with a picture` : ""}.</b>
+        <span>${bits.length ? `${bits.join(", ")}.` : "Read them through, set the opening and closing times, and publish."}</span>
+        ${first ? `<button type="button" class="btn small" id="hfix">Go to the first one to fix</button>` : ""}`, bits.length ? "warn" : "ok");
+      if (first) document.getElementById("hfix").onclick = () => {
+        const li = ol.querySelector(".needs") || first; li.scrollIntoView({ behavior: "smooth", block: "start" });
+        const x = [...li.querySelectorAll('[data-f="a"]')].find(x => !x.value.trim()) || li.querySelector('[data-f="a"]'); x.focus({ preventScroll: true });
+      };
+      // the picture from the answer slide, to read the answer off or to use with the question
+      for (const [li, ps] of slides) {
+        const u = await lib.picture(ps, 480, 0.6); if (!u || !document.contains(li)) continue;
+        const d = li.querySelector(".hslide");
+        d.innerHTML = `<p class="fine">On the answer slide. Players don't see this.</p><img alt="Picture from the answer slide"><button type="button" class="link">Use it as the question's picture</button>`;
+        d.querySelector("img").src = u; d.hidden = false;
+        d.querySelector("button").onclick = () => { setPic(li, u); d.hidden = true; };
+      }
+    } catch (e) { show(`<span>Couldn't fill in the quiz (${esc(e.message)}).</span>`, "bad"); }
+    finally { if (my === turn) btn.disabled = false; }
+  }
 }
 async function modHome() {
   header();
