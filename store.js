@@ -1,6 +1,8 @@
 // Storage: Firebase Firestore when configured, otherwise this browser only (for testing).
 const cfg = window.QUIZ_CONFIG || {};
 
+const claimId = c => `${c.attempt}-${c.k}-own${c.box == null ? "" : c.box}`;
+
 function localStore() {
   const K = "quizgang:";
   const get = (k, d) => JSON.parse(localStorage.getItem(K + k) || JSON.stringify(d));
@@ -77,6 +79,12 @@ function localStore() {
       const all = get("appeals", []), id = `${ap.attempt}-${ap.k}`;
       if (!all.find(x => x.id === id)) all.push({ ...ap, id, status: "open", ts: Date.now() });
       put("appeals", all);
+    },
+    async claim(c) {
+      const all = get("appeals", []), x = { ...c, own: true, status: "open", ts: Date.now(), id: claimId(c) };
+      if (!all.find(o => o.id === x.id)) all.push(x);
+      put("appeals", all);
+      return x;
     },
     async rule(id, status, by) {
       const all = get("appeals", []), ap = all.find(x => x.id === id);
@@ -219,6 +227,13 @@ async function fireStore() {
     },
     async appeal(ap) {
       await fs.setDoc(fs.doc(db, "appeals", `${ap.attempt}-${ap.k}`), { ...ap, status: "open", ts: Date.now() });
+    },
+    // "my answer is wrong": no decision needed, the site takes the points off as soon as this exists.
+    // It has to say status "open", the only kind the rules let a player create; own: true is what sets it apart.
+    async claim(c) {
+      const id = claimId(c), x = { ...c, own: true, status: "open", ts: Date.now() };
+      await fs.setDoc(fs.doc(db, "appeals", id), x);
+      return { id, ...x };
     },
     async rule(id, status, by) {
       await fs.updateDoc(fs.doc(db, "appeals", id), { status, by, decided: Date.now() });
