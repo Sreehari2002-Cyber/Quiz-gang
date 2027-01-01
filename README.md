@@ -10,6 +10,8 @@ right answer, however long it took (sets before 27 Dec 2026 had 60 seconds a que
 - **Paisa Vasooli**: the Sunday special, with the gang's own questions (`data/special/`). Opens Sunday 9:00 AM,
   closes Monday 10:00 PM, and has its own leaderboard.
 - **Leaderboards** rank by total points. **D** (distinctive answers) counts questions only one player got right.
+- **Practice**: a player who missed a quiz can still play it after it closes, with no clock. The attempt stays in their browser
+  and never reaches Firestore, so it can't affect a score or leaderboard.
 - **Reminders**: a phone or computer notification two hours before a quiz closes, to players who turned them on and haven't
   played it. Sent by `tools/reminders/Code.gs`, which runs every 5 minutes in Google Apps Script (setup steps at its top).
 - **Appeals**: a wrong answer can be appealed from the review; the Moderator accepts or rejects it, or the host on a hosted quiz.

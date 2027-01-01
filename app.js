@@ -20,7 +20,7 @@ const outOf = a => a.n * MAX_PTS;
 // right answer is worth 10 points however long it took. Daily sets have this from Sun 27 Dec 2026 (day 14), Paisa Vasooli
 // from Sun 3 Jan 2027 (day 21), hosted quizzes when started from 28 Dec 2026, 1:30 PM IST. Older ones keep their speed points.
 const FLAT_FROM = 14, SP_FLAT_FROM = 21, HOSTED_FLAT_FROM = Date.UTC(2026, 11, 28, 8, 0);
-const flat = at => !!at && (at.mode === "daily" ? at.day >= FLAT_FROM : at.mode === "special" ? at.day >= SP_FLAT_FROM
+const flat = at => !!at && (at.practice ? true : at.mode === "daily" ? at.day >= FLAT_FROM : at.mode === "special" ? at.day >= SP_FLAT_FROM
   : at.mode === "hosted" && at.ts >= HOSTED_FLAT_FROM);
 const setSecs = n => n * 60;
 const mins = n => `${n} minute${n === 1 ? "" : "s"}`;
@@ -478,8 +478,8 @@ async function home() {
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
         return `<li><button class="voyage" data-sp="${w.week}">
           <img class="v-art" src="art/pv.svg" alt=""><span class="v-date">${dayDate(w.day)}<span class="v-topic">${w.title ? esc(w.title) : SPECIAL}</span></span>
-          <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
-          <span class="v-go">Review →</span></button></li>`;
+          <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : missedHtml({ mode: "special", week: w.week }, SETTER)}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
+          <span class="v-go">${mine && mine.cur >= 0 ? "Review →" : missedGo(SETTER)}</span></button></li>`;
       }).join("")}</ul>` : ""}
     </section>` : "";
   const past = [];
@@ -546,8 +546,8 @@ async function home() {
         const others = played(list).filter(a => a !== mine).map(a => `${esc(a.player)} ${total(a)}`).join(" · ");
         return `<li><button class="voyage" data-day="${k}">
           <img class="v-art" src="art/${topicOf(k)}.svg" alt=""><span class="v-date">${dayDate(k)}<span class="v-topic">Day ${k + 1} · ${TOPICS[topicOf(k)]}</span></span>
-          <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : `<span class="muted">You didn't play</span>`}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
-          <span class="v-go">Review →</span></button></li>`;
+          <span class="v-body">${mine && mine.cur >= 0 ? `<b>You ${total(mine)}</b>` : missedHtml({ mode: "daily", day: k }, null)}${others ? `<span class="muted"> · ${others}</span>` : ""}</span>
+          <span class="v-go">${mine && mine.cur >= 0 ? "Review →" : missedGo(null)}</span></button></li>`;
       }).join("")}</ul>` : `<p class="muted">The first set is today. From tomorrow, every finished set appears here with its answers, even if you missed it.</p>`}
     </section>
     </div>
@@ -809,8 +809,9 @@ const loadPics = qs => Promise.race([new Promise(r => setTimeout(r, 4000)),
 
 async function sheet(at) {
   loading("Hoisting the sails…");
+  const store = storeFor(at), free = !!at.practice;   // practice has no clock
   at = await store.attempt(at.id).catch(() => null) || at;
-  const show = (a, qs) => a.mode === "hosted" ? hostedResults(a.hid, true) : review(a, qs);
+  const show = (a, qs) => a.practice ? practiceReview(a) : a.mode === "hosted" ? hostedResults(a.hid, true) : review(a, qs);
   if (at.done) return show(at);
   const [qs, nm] = await Promise.all([quizQuestions(at), loadNames()]);
   await loadPics(qs);
@@ -822,7 +823,7 @@ async function sheet(at) {
   await store.update(at.id, first);
   at = { ...at, ...first };
 
-  const LIM = setSecs(n), end = t0 + LIM * 1000;
+  const LIM = setSecs(n), end = free ? Infinity : t0 + LIM * 1000;
   document.body.dataset.page = "play"; document.body.dataset.topic = atKey(at);
   const mixed = mixedCats(qs);
   const box = (q, k) => {
@@ -832,16 +833,16 @@ async function sheet(at) {
   };
   $app.innerHTML = `<div class="sheet">
       <aside class="sheet-bar">
-        <div class="sheet-top"><p class="sheet-n" id="cnt"></p><span class="secs" id="secs" role="timer"></span></div>
-        <div class="timer" id="tm"><div></div></div>
+        <div class="sheet-top"><p class="sheet-n" id="cnt"></p>${free ? "" : `<span class="secs" id="secs" role="timer"></span>`}</div>
+        ${free ? "" : `<div class="timer" id="tm"><div></div></div>`}
         <nav class="jump" style="--n:${Math.min(n, 10)}" aria-label="Questions">${qs.map((_, k) => `<button type="button" data-go="${k}">${k + 1}</button>`).join("")}</nav>
         <p class="sheet-s" id="saved"></p>
         <p class="sr" id="say" role="status"></p>
       </aside>
       <form class="sheet-main" id="f" autocomplete="off">
-        <header class="sheet-h"><div class="kicker">${special(at) ? dayDate(at.day) : at.mode === "hosted" ? `Hosted by ${esc(hostedOf(at.hid).host)}` : `Day ${at.day + 1} · ${dayDate(at.day)}`}</div>
+        <header class="sheet-h"><div class="kicker">${free ? "Practice · " : ""}${special(at) ? dayDate(at.day) : at.mode === "hosted" ? `Hosted by ${esc(hostedOf(at.hid).host)}` : `Day ${at.day + 1} · ${dayDate(at.day)}`}</div>
           <h1 class="mid">${special(at) ? SPECIAL : at.mode === "hosted" ? esc(hostedOf(at.hid).title) : TOPICS[topicOf(at.day)]}</h1>
-          <p class="fine">Answer in any order. Answers save as you type, and if the time runs out, what you have typed is submitted for you.</p></header>
+          <p class="fine">${free ? "No clock and no leaderboard. Answers save on this device as you type, so you can leave and finish later." : "Answer in any order. Answers save as you type, and if the time runs out, what you have typed is submitted for you."}</p></header>
         <ol class="sheet-qs">${qs.map((q, k) => `<li class="sq${q.img.length ? " has-pics" : ""}" id="sq-${k}">
           <div class="rev-n">${k + 1}</div>
           <div class="sq-body"><div class="sq-text">${mixed ? cat(q.c) : ""}${qbox(q)}</div>${pics(q)}<div class="sq-ans">${box(q, k)}</div></div></li>`).join("")}</ol>
@@ -900,7 +901,7 @@ async function sheet(at) {
     inputs.forEach(x => x.disabled = true);
     el("endbtns").innerHTML = `<button class="btn" type="button" id="send" disabled>Submitting…</button>`;
     if (timeUp) el("say").textContent = "Time's up. Submitting your answers.";
-    const spent = Math.round(Math.min(LIM, (Date.now() - t0) / 1000));
+    const spent = free ? 0 : Math.round(Math.min(LIM, (Date.now() - t0) / 1000));
     const patch = { ...markSheet(at, qs, given, nm), saved: Date.now(), secs: Array(n).fill(null), spent, done: true, cur: n - 1 };
     const send = async () => {
       let a = { ...at, ...patch };
@@ -955,6 +956,7 @@ async function sheet(at) {
   let told = null;
   const beat = () => {
     if (!$s.isConnected) { save(); stop(); return; }   // left through the header: the clock runs on, closeLate finishes it
+    if (free) return;
     const left = Math.max(0, end - Date.now()), s = Math.ceil(left / 1000), tm = el("tm");
     el("secs").textContent = mmss(Math.min(LIM, s));
     tm.firstElementChild.style.width = Math.min(100, left / (LIM * 10)) + "%";
@@ -1137,7 +1139,7 @@ async function review(at, qs, list, stay = false) {
   appeals = grantsFor(appeals);
   at = withAppeals(at, appeals, claims);
   const mineAp = k => appeals.find(x => x.attempt === at.id && x.k === k);
-  const canAppeal = at.done && at.player === me() && at.pts;
+  const canAppeal = at.done && !at.practice && at.player === me() && at.pts;
   // "My answer is wrong": one button, or one per right answer when the question had several boxes
   const rightBoxes = (k, g) => {
     const parts = partsFor(at, qs[k]), said = String(g).split(" | ").map(x => x.trim());
@@ -1169,11 +1171,11 @@ async function review(at, qs, list, stay = false) {
   };
   document.body.dataset.topic = atKey(at);
   $app.innerHTML = `
-    ${poster(atKey(at), `<div class="kicker">${atLabel(at)} · ${esc(dn(at.player))}</div>
+    ${poster(atKey(at), `<div class="kicker">${at.practice ? "Practice · " : ""}${atLabel(at)} · ${esc(dn(at.player))}</div>
       <div class="score"><span class="score-n big">${total(at)}</span><span class="score-of">/ ${outOf(at)} points · ${at.ok.filter(Boolean).length} of ${at.n} right${at.spent ? ` · <span class="nb">finished in ${took(at.spent)}</span>` : ""}</span></div>
       ${marks(at)}
-      ${othersLine(list, at)}
-      <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>`, { art: at.mode !== "hosted", cls: "compact" })}
+      ${at.practice ? `<p class="fine">Just for practice. This score isn't on any leaderboard, and only this device keeps it.</p>` : othersLine(list, at)}
+      <div class="actions"><button class="btn ghost back" id="back">${guestHid ? "Back to the quiz" : "Back to the deck"}</button>${at.practice ? `<button class="btn" id="again">Play again</button>` : at.done && at.player === me() && at.mode !== "hosted" ? `<button class="btn" id="share">Share on WhatsApp</button>` : ""}</div>`, { art: at.mode !== "hosted", cls: "compact" })}
     ${qCards(qs, (q, k) => {
       const g = at.given[k];
       const parts = partsFor(at, q), hits = parts && g ? partHits(g, parts, markerOf(at)) : null, gone = claimedBoxes(at, k);
@@ -1190,6 +1192,8 @@ async function review(at, qs, list, stay = false) {
   backBtns();
   const shb = document.getElementById("share");
   if (shb) shb.onclick = () => shareResult(at);
+  const ag = document.getElementById("again");
+  if (ag) ag.onclick = () => startPractice(at, true);
   $app.querySelectorAll("[data-claim]").forEach(b => b.onclick = () => {
     const line = b.parentElement, was = [...line.children], k = +b.dataset.claim, q = qs[k];
     const box = b.dataset.box == null ? null : +b.dataset.box, of = +b.dataset.of || 1;
@@ -1225,11 +1229,62 @@ async function review(at, qs, list, stay = false) {
   });
 }
 
+// ---------- practice: a closed quiz a crew member missed, played for fun ----------
+// No clock, no points that count. A practice attempt looks like a real one (practice: true) but is kept only in this
+// browser and never goes to Firestore, so no table, streak, crown, log or email can pick it up.
+const practiceId = q => `x-${q.mode === "hosted" ? q.hid : q.mode === "special" ? q.week : "d" + q.day}-${me()}`;
+const practiceStore = {
+  key: id => `magellan:practice:${id}`,
+  async attempt(id) { try { return JSON.parse(localStorage.getItem(this.key(id))); } catch (e) { return null; } },
+  async update(id, patch) { localStorage.setItem(this.key(id), JSON.stringify({ ...await this.attempt(id), ...patch })); },
+};
+const storeFor = at => at.practice ? practiceStore : store;
+// the six players only, and never the one who set the quiz
+const canPractise = host => !guestHid && PLAYERS.includes(me()) && me() !== host;
+const practised = q => { try { return JSON.parse(localStorage.getItem(practiceStore.key(practiceId(q)))); } catch (e) { return null; } };
+const practiceScore = at => total(at.mode === "hosted" ? gradeHosted(at, hostedCache || []) : at);
+async function startPractice(q, fresh = false) {
+  const id = practiceId(q), old = practised(q);
+  if (old && !fresh) return play(old);
+  const { mode, n } = q, blank = v => Array(n).fill(v);
+  const at = { id, practice: true, mode, n, ...(mode === "hosted" ? { hid: q.hid } : { day: q.day }), ...(mode === "special" ? { week: q.week } : {}), ...(mode === "daily" ? { set: q.set } : {}),
+    player: me(), start: 0, given: blank(null), ok: blank(false), pts: blank(0), secs: blank(null), score: 0, cur: -1, done: false, ts: Date.now() };
+  localStorage.removeItem(draftKey(id));
+  localStorage.setItem(practiceStore.key(id), JSON.stringify(at));
+  return play(at);
+}
+const practiceReview = async at => { if (at.mode === "hosted" && !hostedCache) await loadHosted(); return review(gradeHosted(at, hostedCache || [])); };
+const practiceNote = q => { const a = practised(q); return a && a.done ? `<p class="lede">Your practice score: <b>${practiceScore(a)}</b> of ${outOf(a)}. It isn't on any leaderboard.</p>`
+  : `<p class="lede">You can still play it for practice. There's no clock, and it won't change any leaderboard.</p>`; };
+const practiceBtns = q => { const a = practised(q); return a && a.done ? `<button class="btn" id="pr-see">Review your practice</button><button class="btn ghost" id="pr-again">Play again</button>`
+  : `<button class="btn" id="pr-go">${a ? "Continue practice" : "Play for practice"}</button>`; };
+function wirePractice(q) {
+  const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
+  on("pr-go", () => startPractice(q)); on("pr-again", () => startPractice(q, true)); on("pr-see", () => practiceReview(practised(q)));
+}
+// how a missed quiz reads in a list
+const missedHtml = (q, host) => { const a = canPractise(host) && practised(q); return a && a.done ? `<span class="muted">Practice ${practiceScore(a)}</span>` : `<span class="muted">You didn't play</span>`; };
+const missedGo = host => canPractise(host) ? "Play or review →" : "Review →";
+
 // answers for a finished day that this player didn't play
-async function reviewDay(d, list, sp) {
+async function reviewDay(d, list, sp, answers = false) {
   header();
   document.body.dataset.page = "review";
   if (sp ? spState(sp) !== "closed" && me() !== SETTER : d >= today()) return home();
+  if (!answers && canPractise(sp ? SETTER : null)) {
+    // ask before showing any answers, so a missed quiz can still be played for practice
+    const quiz = sp ? { mode: "special", week: sp.week, day: d, n: sp.n } : { mode: "daily", day: d, set: setOf(d), n: PER_QUIZ };
+    document.body.dataset.topic = sp ? "pv" : topicOf(d);
+    $app.innerHTML = poster(sp ? "pv" : topicOf(d), `<div class="kicker">${sp ? `${SPECIAL} · ${dayDate(d)}` : dayLabel(d)}</div>
+      <h1>You missed this one.</h1>
+      ${practiceNote(quiz)}
+      ${othersLine(list)}
+      <div class="actions">${practiceBtns(quiz)}<button class="btn ghost" id="answers">See the answers</button><button class="btn ghost back" id="back">Back to the deck</button></div>`);
+    backBtns(); wirePractice(quiz);
+    document.getElementById("answers").onclick = () => reviewDay(d, list, sp, true);
+    window.scrollTo(0, 0);
+    return;
+  }
   loading();
   const qs = sp ? await specialQuestions(sp.week) : await dayQuestions(d);
   document.body.dataset.topic = sp ? "pv" : topicOf(d);
@@ -1549,7 +1604,7 @@ function hostedBox(all, hosted, p) {
     if (h.host === p) act = `${st === "soon" ? `<button class="btn ghost small" data-hdel="${h.id}">Delete</button> ` : `<button class="btn small" data-hans="${h.id}">Everyone's answers (${players})</button> `}<button class="btn ghost small" data-hres="${h.id}">${st === "closed" ? "Results" : "Results · guest link"}</button>`;
     else if (st === "soon") act = `<span class="muted">Opens ${fmtAt(h.open)}</span>`;
     else if (st === "open") act = mine && mine.done ? `<button class="btn ghost small" data-hres="${h.id}">You ${total(mine)} · Review</button>` : `<button class="btn small" data-hplay="${h.id}">${mine ? "Continue" : "Play"}</button>`;
-    else act = `<button class="btn ghost small" data-hres="${h.id}">${mine && mine.cur >= 0 ? `You ${total(mine)} · Results` : "Results"}</button>`;
+    else act = `<button class="btn ghost small" data-hres="${h.id}">${mine && mine.cur >= 0 ? `You ${total(mine)} · Results` : !canPractise(h.host) ? "Results" : (practised({ mode: "hosted", hid: h.id }) || {}).done ? `Practice ${practiceScore(practised({ mode: "hosted", hid: h.id }))} · Results` : "Practice or results"}</button>`;
     return `<li class="hq"><div><b>${esc(h.title)}</b><div class="fine">By ${esc(h.host)} · ${h.qs.length} questions · ${st === "soon" ? `opens ${fmtAt(h.open)}` : st === "open" ? `closes ${fmtAt(h.close)}` : `closed ${fmtAt(h.close)}`}</div></div><div>${act}</div></li>`;
   };
   return `<section>
@@ -1594,6 +1649,7 @@ async function hostedResults(hid, justDone = false) {
   // the crew (minus the host) plus every guest who played
   const who = [...new Set([...(guestHid ? [] : PLAYERS), ...list.map(a => a.player)])].filter(x => x !== h.host);
   const rows = marked ? stats(list, who).filter(r => r.n) : [];
+  const quiz = { mode: "hosted", hid, n: h.qs.length }, late = closed && !mine && canPractise(h.host) && !!h.keys;
   const canPlay = st === "open" && p !== h.host && !(mineRaw && mineRaw.done);
   $app.innerHTML = `
     <section class="hero">
@@ -1601,8 +1657,9 @@ async function hostedResults(hid, justDone = false) {
       <h1>${esc(h.title)}</h1>
       ${canPlay && !mineRaw ? `${ruleList(`${h.qs.length} min`, "")}<p class="fine">You submit once, at the end. The clock keeps running if you leave, and whatever you have typed is saved when it runs out.</p>` : ""}
       ${canPlay ? clockNote(mineRaw) : ""}
+      ${late ? practiceNote(quiz) : ""}
       ${st === "soon" ? `<p class="lede">It opens ${fmtAt(h.open)}. Come back then.</p>` : ""}
-      <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn" id="hans">Everyone's answers</button><button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
+      <div class="actions">${guestHid ? "" : `<button class="btn ghost back" id="back">Back to the deck</button>`}${canPlay ? `<button class="btn" id="hplay">${mineRaw && mineRaw.cur >= 0 ? "Continue" : "Start the quiz"}</button>` : ""}${late ? practiceBtns(quiz) : ""}${mine ? `<button class="btn" id="hmine">Review your answers</button>` : ""}${closed && (!mine || p === h.host) ? `<button class="btn ghost" id="hall">See questions and answers</button>` : ""}${p === h.host ? `<button class="btn" id="hans">Everyone's answers</button><button class="btn ghost" id="hlink">Copy link for guests</button>` : ""}</div>
       ${p === h.host ? `<p class="fine">Anyone with the link can play this quiz under their own name and PIN. They only see this quiz and its results. <span class="muted" id="hlinkt">${esc(quizLink(hid))}</span></p>` : ""}
     </section>
     ${st === "soon" ? "" : `<section>
@@ -1618,6 +1675,7 @@ async function hostedResults(hid, justDone = false) {
     try { play(await store.startHosted(p, h.id, h.qs.length, isGuest(p) ? { name: dn(p) } : {})); }
     catch (e) { hp.disabled = false; alertBox(e.code === "permission-denied" ? "Guest play isn't switched on yet. Ask the host to have Sreehari publish the new Firestore rules." : `Couldn't start (${e.code || e.message}).`); }
   };
+  if (late) wirePractice(quiz);
   const hl = document.getElementById("hlink");
   if (hl) hl.onclick = async () => {
     try { await navigator.clipboard.writeText(quizLink(hid)); hl.textContent = "Link copied"; }
